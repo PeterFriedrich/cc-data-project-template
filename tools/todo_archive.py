@@ -39,6 +39,10 @@ def title_of(block):
         m = re.search(pat, head)
         if m:
             t = m.group(1)
+            # `todo_ids.py --assign` bolds only the ID on an item with no bold
+            # title (`**T-58.** fix the loader`); keep the text, not just the ID.
+            if re.fullmatch(r"T-\d+(?: \([A-Z]{1,3}\d{0,2}\))?\.?", t.strip()):
+                t = f"{t} {head[m.end():]}"
             break
     else:
         t = ITEM.sub("", block[0]).strip()
