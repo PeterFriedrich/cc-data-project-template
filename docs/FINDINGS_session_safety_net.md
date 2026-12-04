@@ -290,6 +290,18 @@ template 12). The hook has no test.
 | M9 the hook deleted | passes |
 | M10 both hooks removed from `.claude/settings.json` | passes |
 
+**F18. Work merged beside the handoff branch** (found 2026-12-04, after this
+run; fixed in T-19 step 4). Without `ROLES`, the notice counted
+`<handoff commit>..HEAD`. A handoff PR branched off before the last work PR
+merged doesn't have that work as an ancestor, so the next session start
+reported it although it was older than the handoff and recorded in it (S21:
+`5209d0c`, 11 minutes before the handoff commit). That's the usual order of a
+session's last two PRs. The fix drops commits older than the handoff's commit
+time, as the `ROLES` path already did. Cost: a commit made before the handoff
+but merged after it, by another session in the same folder, now goes
+unreported. Two sessions in one folder are against the rules (they get
+worktrees and `ROLES`).
+
 ## The copies in other repos
 
 Read only. Drift is listed only where it changes behaviour.

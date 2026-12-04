@@ -114,6 +114,35 @@ def test_merge_commits_are_not_double_counted(repo):
     assert len(g["commits"]) == 2, g["commits"]
 
 
+def test_work_merged_beside_the_handoff_branch_is_not_reported(repo, monkeypatch):
+    """The handoff PR branches off before the last work PR merges, so the work
+    commit is older than the handoff but not its ancestor: `handoff..HEAD`
+    alone reported it (S21, 2026-12-04, commit 5209d0c)."""
+    t0 = int(subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=repo,
+                            capture_output=True, text=True).stdout) + 1000
+
+    def at(dt):
+        monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{t0 + dt} +0000")
+
+    _run(repo, "checkout", "-q", "-b", "work")
+    at(0)
+    _commit(repo, "src/a.py", msg="feat: recorded")
+    _run(repo, "checkout", "-q", "main")
+    _run(repo, "checkout", "-q", "-b", "handoff")
+    at(60)
+    _commit(repo, "session-summary/2026-09-17-s2.md", msg="handoff 2")
+    _run(repo, "checkout", "-q", "main")
+    at(70)
+    _run(repo, "merge", "-q", "--no-ff", "work", "-m", "Merge work")
+    at(80)
+    _run(repo, "merge", "-q", "--no-ff", "handoff", "-m", "Merge handoff")
+    assert hg.gap() is None
+    at(90)
+    _commit(repo, "src/b.py", msg="feat: after")
+    g = hg.gap()
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: after"]
+
+
 # --- fail-silent contract -----------------------------------------------------
 
 def test_no_handoff_files_is_silent(repo):

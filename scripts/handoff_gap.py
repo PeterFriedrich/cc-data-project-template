@@ -193,11 +193,17 @@ def gap():
     else:
         # --no-merges: a merge commit restates its branch's changes, and
         # counting both reports every PR twice.
-        out = _git("log", "--no-merges", "--format=%h %s",
+        t = _git("log", "-1", "--format=%ct", last.strip())
+        out = _git("log", "--no-merges", "--format=%ct %h %s",
                    f"{last.strip()}..HEAD", "--", *SUBSTANTIVE)
-        if out is None:
+        if out is None or not t or not t.strip():
             return None
-        commits = [ln for ln in out.strip().split("\n") if ln]
+        # A handoff branch cut before the last work PR merged leaves that work
+        # outside its ancestry though older than it: `..HEAD` alone reported
+        # it. `>=` keeps a same-second commit, reporting rather than hiding it.
+        since = int(t.strip())
+        commits = [ln.split(" ", 1)[1] for ln in out.strip().split("\n")
+                   if ln and int(ln.split(" ", 1)[0]) >= since]
 
     status = _git("status", "--porcelain", "--", *SUBSTANTIVE)
     dirty = len([ln for ln in (status or "").strip().split("\n") if ln])
