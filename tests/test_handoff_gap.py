@@ -114,6 +114,81 @@ def test_merge_commits_are_not_double_counted(repo):
     assert len(g["commits"]) == 2, g["commits"]
 
 
+@pytest.mark.parametrize("work_at", [0, 60])
+def test_work_merged_beside_the_handoff_branch_is_not_reported(
+        repo, monkeypatch, work_at):
+    """The handoff PR branches off before the last work PR merges, so the work
+    commit is older than the handoff but not its ancestor: `handoff..HEAD`
+    alone reported it (S21, 2026-12-04, commit 5209d0c). Made in the
+    handoff's own second (60), the order can't be told, so it is reported."""
+    t0 = int(subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=repo,
+                            capture_output=True, text=True).stdout) + 1000
+
+    def at(dt):
+        monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{t0 + dt} +0000")
+
+    _run(repo, "checkout", "-q", "-b", "work")
+    at(work_at)
+    _commit(repo, "src/a.py", msg="feat: recorded")
+    _run(repo, "checkout", "-q", "main")
+    _run(repo, "checkout", "-q", "-b", "handoff")
+    at(60)
+    _commit(repo, "session-summary/2026-09-17-s2.md", msg="handoff 2")
+    _run(repo, "checkout", "-q", "main")
+    at(70)
+    _run(repo, "merge", "-q", "--no-ff", "work", "-m", "Merge work")
+    at(80)
+    _run(repo, "merge", "-q", "--no-ff", "handoff", "-m", "Merge handoff")
+    same_second = ["feat: recorded"] if work_at == 60 else []
+    g = hg.gap()
+    assert [c.split(" ", 1)[1] for c in (g or {}).get("commits", [])] == same_second
+    at(90)
+    _commit(repo, "src/b.py", msg="feat: after")
+    g = hg.gap()
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: after"] + same_second
+
+
+def test_work_dated_before_the_handoff_but_merged_after_it_is_reported(
+        repo, monkeypatch):
+    """A commit's time is its machine's clock, and a branch made before the
+    handoff but merged after it is unrecorded work: the time cutoff covers only
+    what was already on the trunk when the handoff merged."""
+    t0 = int(subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=repo,
+                            capture_output=True, text=True).stdout) + 1000
+
+    def at(dt):
+        monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{t0 + dt} +0000")
+
+    _run(repo, "checkout", "-q", "-b", "late")
+    at(0)
+    _commit(repo, "src/late.py", msg="feat: slow clock or old branch")
+    _run(repo, "checkout", "-q", "main")
+    _run(repo, "checkout", "-q", "-b", "handoff")
+    at(60)
+    _commit(repo, "session-summary/2026-09-17-s2.md", msg="handoff 2")
+    _run(repo, "checkout", "-q", "main")
+    at(70)
+    _run(repo, "merge", "-q", "--no-ff", "handoff", "-m", "Merge handoff")
+    at(80)
+    _run(repo, "merge", "-q", "--no-ff", "late", "-m", "Merge late")
+    g = hg.gap()
+    assert g is not None
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == [
+        "feat: slow clock or old branch"]
+
+
+@pytest.mark.parametrize("roles", [(), ("report",)])
+def test_a_commit_in_the_handoffs_second_is_reported(repo, monkeypatch, roles):
+    """Both paths compare commit times in whole seconds; `>` dropped work made
+    in the handoff commit's second on the ROLES path (tax-viz #942)."""
+    monkeypatch.setattr(hg, "ROLES", roles)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "@2000000000 +0000")
+    _commit(repo, "session-summary/2026-09-17-s2.md", msg="handoff 2")
+    _commit(repo, "src/a.py", msg="feat: same second")
+    g = hg.gap()
+    assert g is not None and len(g["commits"]) == 1, g
+
+
 # --- fail-silent contract -----------------------------------------------------
 
 def test_no_handoff_files_is_silent(repo):
