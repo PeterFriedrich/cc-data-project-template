@@ -93,7 +93,6 @@ the lines that pass.
   **Decided 2026-11-26** (DECISIONS row): by-hand owner actions are `**Owner runs:**` lines under `### Waiting on the owner`, per repo; this part of Z is settled.
   **Decided 2026-11-29** (owner; DECISIONS row): stable IDs, as `T-<n>` (`tools/todo_ids.py`; this file's items got T-1 to T-26, with their letters kept as aliases). Still the owner's call: `Log:` lines, `show`/`ready`, a thinner handoff. Rollout: each project runs `copier update`, then `python tools/todo_ids.py --assign`, in its own PR.
 - [ ] **T-21 (AA). A `TODO.md` edit forces a synced-file PR.** (opened 2026-11-26, from `server` during the Owner-runs rollout.) `make_brief.py` builds `docs/BRIEF.md` from `TODO.md`'s open items, and `test_brief.py` requires it fresh. So adding a `### Waiting on the owner` line made alberta-regional-viz #54 and drive-landscape #55 change `docs/BRIEF.md` (checked 2026-11-26). A synced file blocks self-merge and adds a Sync press for the owner. Older than that section: any `TODO.md` edit does it (alberta's survey answer). Options: (1) `make_brief` leaves out `### Waiting on the owner` (small `.py` change plus a test; fixes only that section); (2) a brief rebuilt only because `TODO.md` changed stops counting as synced (changes DECISIONS 2026-11-12; the web copy of open items goes stale between Syncs); (3) wait for AE's decision on whether `BRIEF.md` and Sync survive. Recommended: (1) now, (2) with AE. **Owner deferred it 2026-11-26** ("later").
-- [ ] **T-27. `handoff_gap.py` ignores roles.** (opened 2026-11-30, S20, found while fixing T-22.) `newest_handoff()` takes the newest file across all roles, so in a repo with two sessions either session's handoff resets the handoff-owed notice for both. Fix: pick the newest handoff of the session's own role (the same `ROLES` as `tests/test_loaded_path.py`; how a session knows its role, e.g. from the worktree dir name `<repo>-<role>`, is the open question).
 - [ ] **T-25 (AE). Moving to the new claude.ai/code Projects.** (opened 2026-11-26, owner: new projects now come in the new form.) Facts, from the docs page (`code.claude.com/docs/en/claude-projects`, read in full) and a test:
   1. Threads are cloud sessions that clone the project's repos. They load each repo's `CLAUDE.md` and `.claude/` skills, but **not** `.claude/settings.json` hooks, permission rules or `env`, and not this box's `~/.claude/` core or user skills unless enabled on claude.ai. So `handoff_gap.py`, the issue check and the deny rules don't run there, and `.githooks` needs `core.hooksPath` set in every fresh clone.
   2. **The coordinator can't read repos** (tested 2026-11-26 in the knowledge-distillery project). It has a shell, but `gh api` was refused even for the public repo. Every repo question costs a thread, which is a full session against Pro limits.
@@ -113,6 +112,8 @@ the lines that pass.
 ## Done
 
 Closed items moved out of `## Open work` live in **`docs/TODO_archive.md`** — one line each below, reasoning there.
+
+- [x] **T-27. `handoff_gap.py` ignores roles.** — DONE 2026-12-04 · `docs/TODO_archive.md`
 
 - [x] **T-22 (AB). The keep-3 handoff rule archives another session's handoff.** — DONE 2026-11-30 · `docs/TODO_archive.md`
 
