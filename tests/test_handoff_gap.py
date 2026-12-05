@@ -232,11 +232,13 @@ def test_no_committed_handoff_reports_work_after_the_first_commit(repo):
     assert g is not None and g["handoff"] is None
     assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: early work"]
     assert "No handoff in `session-summary/` has been committed" in hg.message(g)
+    assert "write a handoff" in hg.message(g, at_start=True)
     # The first handoff written but not committed: still no footing, so both.
     (repo / "session-summary" / "2026-12-31-s9.md").write_text("# new\n")
     g = hg.gap()
     assert g is not None and g["handoff"] is None and len(g["commits"]) == 1
     assert g["uncommitted"] == ["2026-12-31-s9.md"]
+    assert "/handoff" not in hg.message(g)  # commit it, don't write another
 
 
 def test_no_committed_handoff_and_only_the_first_commit_is_silent(
@@ -250,6 +252,54 @@ def test_no_committed_handoff_and_only_the_first_commit_is_silent(
     monkeypatch.setattr(hg, "ROOT", tmp_path)
     monkeypatch.setattr(hg, "SUMMARIES", tmp_path / "session-summary")
     assert hg.gap() is None
+
+
+@pytest.mark.parametrize("name", ["2026-09-17 s2.md", "2026-09-17-é.md"])
+def test_a_committed_handoff_with_a_space_or_accent_is_committed(repo, name):
+    """ls-tree quotes non-ASCII paths, and a whitespace split cut the spaced
+    name: both read as "isn't committed" and "no handoff committed"."""
+    _commit(repo, "session-summary/" + name, msg="handoff 2")
+    _commit(repo, "src/a.py", msg="feat: after")
+    g = hg.gap()
+    assert g["handoff"] == name and g["uncommitted"] == []
+
+
+def test_a_handoff_deleted_on_disk_is_still_the_baseline(repo):
+    """Committed means in HEAD: a local delete must not turn the check into
+    "no handoff committed" with the whole history listed."""
+    _commit(repo, "src/a.py", msg="feat: before")
+    _commit(repo, "session-summary/2026-09-17-s2.md", msg="handoff 2")
+    _commit(repo, "src/b.py", msg="feat: after")
+    (repo / "session-summary" / "2026-09-17-s2.md").unlink()
+    g = hg.gap()
+    assert g["handoff"] == "2026-09-17-s2.md"
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: after"]
+
+
+def test_add_time_order_holds_in_a_subfolder_project(repo, monkeypatch):
+    """`git log --name-only` prints top-level paths; without --relative every
+    add time missed and S8 won by name again (F15)."""
+    proj = repo / "proj"
+    (proj / "session-summary").mkdir(parents=True)
+    monkeypatch.setattr(hg, "ROOT", proj)
+    monkeypatch.setattr(hg, "SUMMARIES", proj / "session-summary")
+    t0 = int(subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=repo,
+                            capture_output=True, text=True).stdout) + 1000
+
+    def at(dt):
+        monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{t0 + dt} +0000")
+
+    at(0)
+    _commit(repo, "proj/session-summary/2026-09-17_S8.md", msg="handoff S8")
+    at(5)
+    _commit(repo, "proj/src/a.py", msg="feat: recorded by S10")
+    at(10)
+    _commit(repo, "proj/session-summary/2026-09-17_S10.md", msg="handoff S10")
+    at(20)
+    _commit(repo, "proj/src/b.py", msg="feat: after")
+    g = hg.gap()
+    assert g["handoff"] == "2026-09-17_S10.md"
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: after"]
 
 
 def test_an_undated_md_is_not_a_handoff(repo):

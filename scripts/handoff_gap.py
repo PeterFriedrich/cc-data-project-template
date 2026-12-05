@@ -154,16 +154,18 @@ def handoffs(role="main"):
     handoff doesn't make it the newest. A handoff written but not committed is
     not the baseline; it is named, since it silenced everything before (F2)."""
     try:
-        files = [f for f in SUMMARIES.glob("*.md")
-                 if DATED.match(f.name) and role_of(f.name) == role]
+        on_disk = [f.name for f in SUMMARIES.glob("*.md")]
     except OSError:
         return None
-    if not files:
-        return None, []
     rel = SUMMARIES.relative_to(ROOT).as_posix()
-    tree = _git("ls-tree", "--name-only", "HEAD", rel + "/")
-    log = _git("log", "--no-renames", "--diff-filter=A", "--format=%x00%ct",
-               "--name-only", "--", rel)
+    # Committed means in HEAD's tree, not on disk: a handoff deleted locally is
+    # still the record. quotePath off and newline splits keep a name with a
+    # space or an accent whole; --relative keys `added` like `rel` when the
+    # project is a subfolder of a bigger repo (ls-tree is cwd-relative already).
+    q = ("-c", "core.quotePath=false")
+    tree = _git(*q, "ls-tree", "--name-only", "HEAD", rel + "/")
+    log = _git(*q, "log", "--relative", "--no-renames", "--diff-filter=A",
+               "--format=%x00%ct", "--name-only", "--", rel)
     if tree is None or log is None:
         return None
     added = {}  # type: Dict[str, int]
@@ -172,14 +174,19 @@ def handoffs(role="main"):
         for path in lines[1:]:
             if path:
                 added.setdefault(path, int(lines[0]))  # newest add first
-    tracked = set(tree.split())
-    committed = [f for f in files if rel + "/" + f.name in tracked]
-    uncommitted = sorted(f.name for f in files if f not in committed)
+
+    def mine(n):
+        # type: (str) -> bool
+        return bool(n.endswith(".md") and DATED.match(n) and role_of(n) == role)
+
+    committed = [p[len(rel) + 1:] for p in tree.split("\n")
+                 if p.startswith(rel + "/") and "/" not in p[len(rel) + 1:]
+                 and mine(p[len(rel) + 1:])]
+    uncommitted = sorted(n for n in on_disk if mine(n) and n not in committed)
     if not committed:
         return None, uncommitted
-    newest = max(committed,
-                 key=lambda f: (added.get(rel + "/" + f.name, 0), f.name))
-    return newest, uncommitted
+    newest = max(committed, key=lambda n: (added.get(rel + "/" + n, 0), n))
+    return SUMMARIES / newest, uncommitted
 
 
 def own_commits_since(since):
@@ -255,7 +262,9 @@ def _unrecorded_since(last):
 
 def gap():
     # type: () -> Optional[Dict[str, object]]
-    """``{handoff, commits, dirty}`` when something is unrecorded, else None.
+    """``{handoff, commits, dirty, own, uncommitted}`` when something is
+    unrecorded, else None. ``handoff`` is None when none is committed yet
+    (F1); ``uncommitted`` names handoffs written but not committed (F2).
 
     ⚠️ Comment-style type hints and `typing` imports, not `str | None`: this
     runs from a hook whose fallback interpreter is the system `python3`, which
@@ -413,11 +422,14 @@ def message(g, at_start=False):
         lines.append(f"⚠️ `session-summary/{name}` isn't committed, so this "
                      f"check can't count from it. If it records the work, "
                      f"commit it.")
-    if not what:
-        pass
+    if not what or g.get("uncommitted"):
+        pass  # the uncommitted line already says what to do
     elif g["handoff"] is None:
-        lines.append("Write one with /handoff before the context is gone "
-                     "(CLAUDE.md).")
+        lines.append(("Whatever produced it is out of context now. Read those "
+                      "commits and write" if at_start else "Write") +
+                     " a handoff with /handoff before " +
+                     ("starting new work" if at_start else
+                      "the context is gone") + " (CLAUDE.md).")
     elif at_start:
         # At SessionStart the gap belongs to whatever ran before this context —
         # the previous session, or the one this compaction replaced.
