@@ -89,6 +89,13 @@ ROLES = ()  # type: Tuple[str, ...]
 
 def _git(*args):
     """stdout, or None on any failure at all. See the module docstring."""
+    r = _git_rc(*args)
+    return r[1] if r is not None and r[0] == 0 else None
+
+
+def _git_rc(*args):
+    # type: (*str) -> Optional[Tuple[int, str]]
+    """(exit code, stdout), or None when git couldn't run or timed out."""
     try:
         # NOT capture_output=/text=: both are Python 3.7+, and the fallback
         # interpreter here is 3.6.8. They raise TypeError, which the handler
@@ -100,7 +107,7 @@ def _git(*args):
         )
     except Exception:  # noqa: BLE001 — a hook must never raise
         return None
-    return proc.stdout if proc.returncode == 0 else None
+    return proc.returncode, proc.stdout
 
 
 def role_of(name, roles=None):
@@ -275,27 +282,29 @@ def hooks_reminder():
     `.githooks/pre-push` is what stopped work stranding on merged branches (9
     times in edmonton-tax-viz before it, none since), but git only runs it once
     `core.hooksPath` is set, and a fresh clone or a new cloud VM starts without
-    it. Offline: one `git config` read, no network."""
+    it. A hook without its executable bit is skipped too, with only a hint
+    (F12). Offline: one `git config` read and a file-mode check, no network.
+    Only `git config`'s exit 1 means unset: git missing, a timeout or a broken
+    config is a failed check, not "hooks off" (F14), and stays silent."""
     hooks = ROOT / ".githooks"
     if not (hooks / "pre-push").is_file():
         return None
-    # `git config --get` fails both when the key is unset and when git does
-    # (off the PATH, a timeout); only the first means hooks are off (F14).
-    if _git("rev-parse", "--git-dir") is None:
+    r = _git_rc("config", "--get", "core.hooksPath")
+    if r is None or r[0] not in (0, 1):
         return None
-    out = _git("config", "--get", "core.hooksPath")
-    if out is not None:
-        p = Path(out.strip())
-        if (p if p.is_absolute() else ROOT / p).resolve() == hooks.resolve():
-            if os.access(str(hooks / "pre-push"), os.X_OK):
-                return None
-            # git skips it with only a hint and pushes (F12).
-            return ("⚠️ `.githooks/pre-push` isn't executable, so git skips it "
-                    "and won't stop a push to a branch whose PR already merged. "
-                    "Run `chmod +x .githooks/pre-push` and commit the mode.")
-    return ("⚠️ The repo's git hooks are off: `core.hooksPath` isn't `.githooks`, so "
-            "`.githooks/pre-push` won't stop a push to a branch whose PR already "
-            "merged. Run `git config core.hooksPath .githooks` (CLAUDE.md).")
+    fixes = []
+    p = Path(r[1].strip())
+    if r[0] == 1 or (p if p.is_absolute() else ROOT / p).resolve() != hooks.resolve():
+        fixes.append("`core.hooksPath` isn't `.githooks`: run "
+                     "`git config core.hooksPath .githooks` (CLAUDE.md)")
+    if not os.access(str(hooks / "pre-push"), os.X_OK):
+        fixes.append("`.githooks/pre-push` isn't executable: run `chmod +x "
+                     ".githooks/pre-push`, and with `core.fileMode=false` also "
+                     "`git update-index --chmod=+x .githooks/pre-push`")
+    if not fixes:
+        return None
+    return ("⚠️ The repo's git hooks are off, so `.githooks/pre-push` won't stop "
+            "a push to a branch whose PR already merged. " + "; ".join(fixes) + ".")
 
 
 # `server` collates these across the box with the same anchored pattern

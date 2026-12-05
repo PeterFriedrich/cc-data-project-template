@@ -494,11 +494,23 @@ def test_hooks_reminder_fires_when_the_hook_is_not_executable(repo):
     assert "chmod +x .githooks/pre-push" in (hg.hooks_reminder() or "")
 
 
-def test_hooks_reminder_silent_when_git_fails(repo, monkeypatch):
-    """A failed git call is not "hooks off" (F14): git off the PATH, a timeout."""
+@pytest.mark.parametrize("result", [None, (3, ""), (128, "")])
+def test_hooks_reminder_silent_when_git_fails(repo, monkeypatch, result):
+    """A failed git call is not "hooks off" (F14): git off the PATH or timed
+    out (None), a broken config (3), any other error (128). Only exit 1 is
+    "unset"."""
     _ship_hooks(repo)
-    monkeypatch.setattr(hg, "_git", lambda *a: None)
+    monkeypatch.setattr(hg, "_git_rc", lambda *a: result)
     assert hg.hooks_reminder() is None
+
+
+def test_hooks_reminder_names_both_problems_at_once(repo):
+    """Unset and not executable: one reminder names both, not one per session."""
+    _ship_hooks(repo)
+    (repo / ".githooks" / "pre-push").chmod(0o644)
+    text = hg.hooks_reminder() or ""
+    assert "git config core.hooksPath .githooks" in text
+    assert "chmod +x .githooks/pre-push" in text
 
 
 def test_hooks_reminder_silent_without_githooks(repo):
