@@ -457,6 +457,7 @@ def test_branch_reminder_and_handoff_gap_are_both_reported(repo, capsys):
 def _ship_hooks(repo):
     (repo / ".githooks").mkdir()
     (repo / ".githooks" / "pre-push").write_text("#!/bin/sh\n")
+    (repo / ".githooks" / "pre-push").chmod(0o755)
 
 
 def test_hooks_reminder_fires_when_hooks_path_unset(repo, capsys):
@@ -483,6 +484,21 @@ def test_hooks_reminder_fires_on_a_wrong_path(repo):
     _ship_hooks(repo)
     _run(repo, "config", "core.hooksPath", ".git/hooks")
     assert hg.hooks_reminder() is not None
+
+
+def test_hooks_reminder_fires_when_the_hook_is_not_executable(repo):
+    """git skips a hook without its executable bit, with only a hint (F12)."""
+    _ship_hooks(repo)
+    _run(repo, "config", "core.hooksPath", ".githooks")
+    (repo / ".githooks" / "pre-push").chmod(0o644)
+    assert "chmod +x .githooks/pre-push" in (hg.hooks_reminder() or "")
+
+
+def test_hooks_reminder_silent_when_git_fails(repo, monkeypatch):
+    """A failed git call is not "hooks off" (F14): git off the PATH, a timeout."""
+    _ship_hooks(repo)
+    monkeypatch.setattr(hg, "_git", lambda *a: None)
+    assert hg.hooks_reminder() is None
 
 
 def test_hooks_reminder_silent_without_githooks(repo):

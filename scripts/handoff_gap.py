@@ -56,6 +56,7 @@ Usage:
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -278,11 +279,20 @@ def hooks_reminder():
     hooks = ROOT / ".githooks"
     if not (hooks / "pre-push").is_file():
         return None
+    # `git config --get` fails both when the key is unset and when git does
+    # (off the PATH, a timeout); only the first means hooks are off (F14).
+    if _git("rev-parse", "--git-dir") is None:
+        return None
     out = _git("config", "--get", "core.hooksPath")
     if out is not None:
         p = Path(out.strip())
         if (p if p.is_absolute() else ROOT / p).resolve() == hooks.resolve():
-            return None
+            if os.access(str(hooks / "pre-push"), os.X_OK):
+                return None
+            # git skips it with only a hint and pushes (F12).
+            return ("⚠️ `.githooks/pre-push` isn't executable, so git skips it "
+                    "and won't stop a push to a branch whose PR already merged. "
+                    "Run `chmod +x .githooks/pre-push` and commit the mode.")
     return ("⚠️ The repo's git hooks are off: `core.hooksPath` isn't `.githooks`, so "
             "`.githooks/pre-push` won't stop a push to a branch whose PR already "
             "merged. Run `git config core.hooksPath .githooks` (CLAUDE.md).")
