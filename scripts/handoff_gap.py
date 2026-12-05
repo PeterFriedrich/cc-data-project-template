@@ -21,8 +21,9 @@ that. It answers *is there unrecorded work*, not *is the record good*.
 
 ⚠️ **Fails silent, always.** It runs at session end and at session start, where
 anything it prints competes with the user's own output and a traceback would be
-noise at the worst moment. No git, no repo, a detached HEAD, a shallow clone with
-no history for the handoff file — every one of them exits 0 saying nothing. It
+noise at the worst moment. No git, no repo, a shallow clone with no history for
+the handoff file — every one of them exits 0 saying nothing. (A detached HEAD
+reports normally, as it should.) It
 can never be the reason a session ends badly.
 
 ⚠️ **THE CHANNEL IS THE HALF THAT WAS WRONG, and no test caught it.** The
@@ -30,8 +31,10 @@ first wiring emitted JSON on `SessionEnd` and `PreCompact`. Per the hooks
 reference, both throw it away:
 
   - `SessionEnd` — *"Claude Code discards their JSON output fields, such as
-    `systemMessage`."* Its one documented surface is **stderr** ("Shows stderr
-    to user only"), and the hook was piping stderr to `/dev/null`.
+    `systemMessage`."* Its one candidate surface is **stderr**, and the hook
+    was piping stderr to `/dev/null`. ⚠️ The reference's "Shows stderr to user
+    only" is its **exit 2** row; on exit 0 stderr goes to the debug log, so
+    whether the notice is ever seen there is unverified (F6, T-19 step 2).
   - `PreCompact` — *"Claude Code discards a PreCompact hook's `systemMessage`
     and `continue` fields."* `additionalContext` is not one of its fields
     (it sits in the top-level-`decision` group), and exit-0 stdout goes to the
@@ -137,17 +140,51 @@ def session_role():
     return "main"
 
 
-def newest_handoff(role="main"):
+DATED = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+def handoffs(role="main"):
+    # type: (str) -> Optional[Tuple[Optional[Path], List[str]]]
+    """(newest committed handoff or None, names of uncommitted ones), or None
+    when git can't say.
+
+    Only top-level `.md` files named from a date count: a tracked README
+    became the baseline for good (F3). Newest is by when git added the file,
+    not by name: `S10` sorts before `S8` (F15), and an edit to an older
+    handoff doesn't make it the newest. A handoff written but not committed is
+    not the baseline; it is named, since it silenced everything before (F2)."""
     try:
-        files = sorted(f for f in SUMMARIES.glob("*.md") if role_of(f.name) == role)
+        files = [f for f in SUMMARIES.glob("*.md")
+                 if DATED.match(f.name) and role_of(f.name) == role]
     except OSError:
         return None
-    return files[-1] if files else None
+    if not files:
+        return None, []
+    rel = SUMMARIES.relative_to(ROOT).as_posix()
+    tree = _git("ls-tree", "--name-only", "HEAD", rel + "/")
+    log = _git("log", "--no-renames", "--diff-filter=A", "--format=%x00%ct",
+               "--name-only", "--", rel)
+    if tree is None or log is None:
+        return None
+    added = {}  # type: Dict[str, int]
+    for chunk in log.split("\x00")[1:]:
+        lines = chunk.strip().split("\n")
+        for path in lines[1:]:
+            if path:
+                added.setdefault(path, int(lines[0]))  # newest add first
+    tracked = set(tree.split())
+    committed = [f for f in files if rel + "/" + f.name in tracked]
+    uncommitted = sorted(f.name for f in files if f not in committed)
+    if not committed:
+        return None, uncommitted
+    newest = max(committed,
+                 key=lambda f: (added.get(rel + "/" + f.name, 0), f.name))
+    return newest, uncommitted
 
 
-def own_commits_since(sha):
-    # type: (str) -> Optional[List[str]]
-    """Commits made in THIS checkout after `sha`'s commit time, from its own
+def own_commits_since(since):
+    # type: (int) -> Optional[List[str]]
+    """Commits made in THIS checkout from `since` (epoch seconds), from its own
     HEAD reflog (each worktree keeps one), touching SUBSTANTIVE paths.
 
     With two sessions on one repo, `sha..HEAD` holds the other session's merged
@@ -157,11 +194,9 @@ def own_commits_since(sha):
     entries count: a rebase or cherry-pick copies a commit whose original
     `commit:` entry is already here, and `merge`/`pull` bring in others' work.
     Limit: a fresh clone has an empty reflog, so it stays silent there."""
-    t = _git("log", "-1", "--format=%ct", sha)
     refl = _git("reflog", "--format=%H %ct %gs")
-    if not t or not t.strip() or refl is None:
+    if refl is None:
         return None
-    since = int(t.strip())
     shas = []  # type: List[str]
     for ln in refl.split("\n"):
         parts = ln.split(" ", 2)
@@ -171,8 +206,9 @@ def own_commits_since(sha):
     if not shas:
         return []
     # --ignore-missing: an abandoned commit may have been garbage-collected.
+    # --min-parents=1: a scaffold's root commit is not work owing a handoff.
     out = _git("log", "--no-walk", "--ignore-missing", "--no-merges",
-               "--format=%h %s", *shas, "--", *SUBSTANTIVE)
+               "--min-parents=1", "--format=%h %s", *shas, "--", *SUBSTANTIVE)
     if out is None:
         return None
     return [ln for ln in out.strip().split("\n") if ln]
@@ -225,33 +261,40 @@ def gap():
     runs from a hook whose fallback interpreter is the system `python3`, which
     can be as old as **3.6** (Oracle Linux 8). A report can demand an
     interpreter; a hook cannot."""
-    handoff = newest_handoff(session_role())
-    if handoff is None:
+    if not SUMMARIES.is_dir():
         return None
+    found = handoffs(session_role())
+    if found is None:
+        return None
+    handoff, uncommitted = found
 
-    rel = handoff.relative_to(ROOT).as_posix()
-    last = _git("log", "-1", "--format=%H", "--", rel)
-    if not last or not last.strip():
-        return None  # never committed, or no history for it (shallow clone)
-
-    if ROLES:
-        commits = own_commits_since(last.strip())
-        if commits is None:
-            return None
+    if handoff is None:
+        # No handoff committed yet (F1): everything after the first commit.
+        if ROLES:
+            commits = own_commits_since(0)
+        else:
+            out = _git("log", "--no-merges", "--min-parents=1", "--format=%h %s",
+                       "HEAD", "--", *SUBSTANTIVE)
+            commits = None if out is None else [
+                ln for ln in out.strip().split("\n") if ln]
     else:
-        # --no-merges: a merge commit restates its branch's changes, and
-        # counting both reports every PR twice.
-        commits = _unrecorded_since(last.strip())
-        if commits is None:
-            return None
+        rel = handoff.relative_to(ROOT).as_posix()
+        last = _git("log", "-1", "--format=%H %ct", "--", rel)
+        if not last or not last.strip():
+            return None  # no history for it (shallow clone)
+        sha, t = last.split()
+        commits = (own_commits_since(int(t)) if ROLES
+                   else _unrecorded_since(sha))
+    if commits is None:
+        return None
 
     status = _git("status", "--porcelain", "--", *SUBSTANTIVE)
     dirty = len([ln for ln in (status or "").strip().split("\n") if ln])
 
-    if not commits and not dirty:
+    if not commits and not dirty and not uncommitted:
         return None
-    return {"handoff": handoff.name, "commits": commits, "dirty": dirty,
-            "own": bool(ROLES)}
+    return {"handoff": handoff.name if handoff else None, "commits": commits,
+            "dirty": dirty, "own": bool(ROLES), "uncommitted": uncommitted}
 
 
 def merged_branch_reminder():
@@ -354,16 +397,28 @@ def message(g, at_start=False):
     if g["dirty"]:
         bits.append(f"{g['dirty']} uncommitted file(s) in those paths")
     what = " and ".join(bits)
-    lines = [
-        f"⚠️ {what} {'were made in this checkout' if g.get('own') else 'landed'}"
-        f" after `session-summary/{g['handoff']}` was last "
-        f"committed — that handoff records none of it.",
-    ]
+    made = "were made in this checkout" if g.get("own") else "landed"
+    lines = []
+    if what and g["handoff"] is None:
+        lines.append(f"⚠️ No handoff in `session-summary/` has been committed "
+                     f"yet, and {what} {made} since the first commit.")
+    elif what:
+        lines.append(f"⚠️ {what} {made} after `session-summary/{g['handoff']}` "
+                     f"was last committed — that handoff records none of it.")
     for c in g["commits"][:5]:
         lines.append(f"    {c}")
     if len(g["commits"]) > 5:
         lines.append(f"    …+{len(g['commits']) - 5} more")
-    if at_start:
+    for name in g.get("uncommitted", []):
+        lines.append(f"⚠️ `session-summary/{name}` isn't committed, so this "
+                     f"check can't count from it. If it records the work, "
+                     f"commit it.")
+    if not what:
+        pass
+    elif g["handoff"] is None:
+        lines.append("Write one with /handoff before the context is gone "
+                     "(CLAUDE.md).")
+    elif at_start:
         # At SessionStart the gap belongs to whatever ran before this context —
         # the previous session, or the one this compaction replaced.
         lines.append("Whatever produced it is out of context now. Read those "

@@ -197,14 +197,95 @@ def test_no_handoff_files_is_silent(repo):
     assert hg.gap() is None
 
 
-def test_uncommitted_handoff_is_silent(repo, tmp_path):
-    """No history for the file (never committed, or a shallow clone) — the
-    comparison has no footing, so it says nothing rather than guessing."""
+def test_uncommitted_handoff_is_named_and_the_committed_one_is_the_baseline(repo):
+    """A written but uncommitted handoff silenced everything (F2). The footing
+    is the newest committed handoff; the uncommitted one is named."""
     (repo / "session-summary" / "2026-12-31-s9.md").write_text("# new\n")
     (repo / "src" / "a.py").write_text("x")
     _run(repo, "add", "src/a.py")  # not `add -A`: the handoff stays untracked
     _run(repo, "commit", "-qm", "work")
+    g = hg.gap()
+    assert g is not None and g["handoff"] == "2026-09-16-s1.md"
+    assert len(g["commits"]) == 1 and g["uncommitted"] == ["2026-12-31-s9.md"]
+    assert "`session-summary/2026-12-31-s9.md` isn't committed" in hg.message(g)
+
+
+def test_an_uncommitted_handoff_alone_is_named(repo):
+    """Written, not committed, no other work: the state a session-end check
+    exists to name. Staged counts as uncommitted too."""
+    (repo / "session-summary" / "2026-12-31-s9.md").write_text("# new\n")
+    _run(repo, "add", "-A")
+    g = hg.gap()
+    assert g is not None and g["commits"] == [] and g["dirty"] == 0
+    assert "`session-summary/2026-12-31-s9.md` isn't committed" in hg.message(g)
+
+
+def test_no_committed_handoff_reports_work_after_the_first_commit(repo):
+    """Until a first handoff was committed the check said nothing at all (F1).
+    A copier project ships `session-summary/.gitkeep`, so the folder stays."""
+    (repo / "session-summary" / ".gitkeep").write_text("")
+    _run(repo, "add", "-A")
+    _run(repo, "rm", "-q", "session-summary/2026-09-16-s1.md")
+    _run(repo, "commit", "-qm", "drop the handoff")
+    _commit(repo, "src/a.py", msg="feat: early work")
+    g = hg.gap()
+    assert g is not None and g["handoff"] is None
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: early work"]
+    assert "No handoff in `session-summary/` has been committed" in hg.message(g)
+    # The first handoff written but not committed: still no footing, so both.
+    (repo / "session-summary" / "2026-12-31-s9.md").write_text("# new\n")
+    g = hg.gap()
+    assert g is not None and g["handoff"] is None and len(g["commits"]) == 1
+    assert g["uncommitted"] == ["2026-12-31-s9.md"]
+
+
+def test_no_committed_handoff_and_only_the_first_commit_is_silent(
+        tmp_path, monkeypatch):
+    """A fresh copier project: the scaffold commit is not work owing a handoff."""
+    _run(tmp_path, "init", "-q", "-b", "main")
+    _run(tmp_path, "config", "user.email", "t@example.com")
+    _run(tmp_path, "config", "user.name", "T")
+    _commit(tmp_path, "src/a.py", msg="initial")
+    (tmp_path / "session-summary").mkdir()
+    monkeypatch.setattr(hg, "ROOT", tmp_path)
+    monkeypatch.setattr(hg, "SUMMARIES", tmp_path / "session-summary")
     assert hg.gap() is None
+
+
+def test_an_undated_md_is_not_a_handoff(repo):
+    """A tracked README.md sorted after every dated name and became the
+    baseline for good; an untracked notes.md silenced the check (F3)."""
+    _commit(repo, "src/a.py", msg="feat: owed")
+    _commit(repo, "session-summary/README.md", msg="docs: readme")
+    (repo / "session-summary" / "notes.md").write_text("x")
+    g = hg.gap()
+    assert g is not None and g["handoff"] == "2026-09-16-s1.md"
+    assert len(g["commits"]) == 1 and g["uncommitted"] == []
+
+
+def test_newest_handoff_is_by_commit_time_not_name(repo, monkeypatch):
+    """`S10` sorts before `S8` as text (F15). An edit to an older handoff
+    doesn't make it the newest: the time is when the file was added."""
+    t0 = int(subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=repo,
+                            capture_output=True, text=True).stdout) + 1000
+
+    def at(dt):
+        monkeypatch.setenv("GIT_COMMITTER_DATE", f"@{t0 + dt} +0000")
+
+    at(0)
+    _commit(repo, "session-summary/2026-09-17_S8.md", msg="handoff S8")
+    at(5)
+    _commit(repo, "src/a.py", msg="feat: recorded by S10")
+    at(10)
+    _commit(repo, "session-summary/2026-09-17_S10.md", msg="handoff S10")
+    assert hg.gap() is None
+    at(20)
+    _commit(repo, "session-summary/2026-09-17_S8.md", "typo", msg="fix S8")
+    at(30)
+    _commit(repo, "src/b.py", msg="feat: after")
+    g = hg.gap()
+    assert g["handoff"] == "2026-09-17_S10.md"
+    assert [c.split(" ", 1)[1] for c in g["commits"]] == ["feat: after"]
 
 
 def test_not_a_git_repo_is_silent(tmp_path, monkeypatch):
