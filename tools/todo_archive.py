@@ -57,6 +57,8 @@ def done_marker(block, today):
     No bare-date fallback: the first date in an unmarked item is its title's or
     its open date, and in `## Done` it read as the close date (edmonton-civic-map,
     2026-12-05). The archive run's date is labelled so it can't be taken for one.
+    A close date written with no marker word (`~~**T-5. Fix**~~ 2026-11-30`) is
+    dropped too: nothing tells it apart from a title or open date.
     """
     head = " ".join(l.strip() for l in block[:6])
     m = re.search(r"(✅\s*)?\b(DONE|COMPLETE|SHIPPED|LOCKED|EXECUTED|CLOSED|DECIDED|BUILT)\b"

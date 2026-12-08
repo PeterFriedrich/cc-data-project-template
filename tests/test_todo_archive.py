@@ -5,6 +5,7 @@ blank line between them (tax-viz). Closing an item must leave exactly one blank
 line wherever there was one, in either layout.
 """
 
+import datetime
 import sys
 from pathlib import Path
 
@@ -59,4 +60,5 @@ def test_the_done_line_of_an_unmarked_item_says_archived(tmp_path, monkeypatch):
              "  (opened 2026-11-20)\n- [ ] keep\n")
     done = (tmp_path / "TODO.md").read_text(encoding="utf-8").split("## Done")[1]
     line = next(l for l in done.splitlines() if l.startswith("- [x] **T-99."))
-    assert line.split("** — ")[1].startswith("archived 20")
+    today = datetime.date.today().isoformat()
+    assert line.split("** — ")[1].startswith(f"archived {today} ")
