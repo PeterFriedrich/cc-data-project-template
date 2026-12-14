@@ -3,7 +3,7 @@
 Each case is one input from ``docs/FINDINGS_merge_gate_guards.md`` §"Appendix:
 the inputs", keyed by its ID there. A case the guard gets right today is a
 plain test. A case it gets wrong is ``xfail(strict=True)``: the fix that closes
-it turns the test red until someone moves it into the plain list, so every
+it turns the test red until someone moves it into a plain test, so every
 change to what a guard fails on shows up here input by input (TODO W).
 
 Not here: C12, a citation to a doc that exists nowhere, which warns by design
@@ -277,7 +277,7 @@ def test_citation_input_fails_since_f2(tmp_path, case):
 
 @pytest.mark.parametrize("folder", ["my_site", "owner.github.io"])
 def test_citation_input_fails_by_checkout_name(tmp_path, folder):
-    """C5c, C5d: the checkout's own folder name matches an excluded part."""
+    """C5c, C5d: a checkout whose folder name contains an excluded part is still scanned."""
     assert _cites_fail(_repo(tmp_path, {"docs/log.md": "See quirks.md:207."}, name=folder))
 
 

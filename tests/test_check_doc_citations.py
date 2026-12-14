@@ -180,9 +180,9 @@ def test_main_exit_codes(tmp_path):
 # This pins the other side: an excluded folder inside a scanned dir is still skipped.
 def test_excluded_dirs_are_still_skipped(tmp_path):
     root = _tree(tmp_path, "DATA.md §5")
-    for d in ("session-summary", "web/vendor", "docs/external", "src/node_modules"):
-        (root / d).mkdir(parents=True, exist_ok=True)
-    (root / "docs" / "external" / "x.md").write_text("DATA.md line ~308\n")
-    (root / "src" / "node_modules" / "m.js").write_text("// DATA.md line ~308\n")
+    for f in ("docs/session-summary/h.md", "src/web/vendor/v.js", "docs/external/x.md",
+              "src/node_modules/m.js", "docs/_site/i.html", "scripts/.venv/v.py", "docs/.git/c.md"):
+        (root / f).parent.mkdir(parents=True, exist_ok=True)
+        (root / f).write_text("# DATA.md line ~308\n")
     failures, _ = check_citations(root)
     assert failures == []

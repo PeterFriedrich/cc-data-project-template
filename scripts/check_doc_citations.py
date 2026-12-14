@@ -129,7 +129,7 @@ def _excluded(p: Path, root: Path) -> bool:
     """
     parts = p.relative_to(root).parts
     for entry in EXCLUDE_PARTS:
-        e = tuple(entry.split("/"))
+        e = Path(entry).parts  # tolerates "docs/archive/" and "./x"
         if any(parts[i:i + len(e)] == e for i in range(len(parts) - len(e) + 1)):
             return True
     return False
