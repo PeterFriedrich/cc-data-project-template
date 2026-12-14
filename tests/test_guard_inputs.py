@@ -226,8 +226,6 @@ C_PASSES_WRONGLY = {  # id: {path: text}; should fail, exits 0
     "C4b": {"scripts/x.py": 'raise SystemExit("see quirks.md:207")\n'},
     "C4c": {"docs/log.md": 'The 6" pipe rule is in quirks.md:207.'},
     "C4d": {"docs/ci.yml": 'run: echo "see spec.md §9"\n'},
-    "C5a": {"docs/web_site_plan.md": "See quirks.md:207."},
-    "C5b": {".github/workflows/x.yml": f"# {LINE}\n"},
     "C6.0": {".claude/skills/x/steps.md": LINE},
     "C6.1": {"tests/test_x.py": f"# {LINE}\n"},
     "C6.2": {"web/index.html": f"<!-- {LINE} -->"},
@@ -265,9 +263,20 @@ def test_citation_input_should_fail(tmp_path, case):
     assert _cites_fail(_repo(tmp_path, C_PASSES_WRONGLY[case]))
 
 
-@GAP
+# F2, closed 2026-12-14: exclusions match path components below the root.
+C5_FIXED = {
+    "C5a": {"docs/web_site_plan.md": "See quirks.md:207."},
+    "C5b": {".github/workflows/x.yml": f"# {LINE}\n"},
+}
+
+
+@pytest.mark.parametrize("case", sorted(C5_FIXED))
+def test_citation_input_fails_since_f2(tmp_path, case):
+    assert _cites_fail(_repo(tmp_path, C5_FIXED[case]))
+
+
 @pytest.mark.parametrize("folder", ["my_site", "owner.github.io"])
-def test_citation_input_should_fail_by_checkout_name(tmp_path, folder):
+def test_citation_input_fails_by_checkout_name(tmp_path, folder):
     """C5c, C5d: the checkout's own folder name matches an excluded part."""
     assert _cites_fail(_repo(tmp_path, {"docs/log.md": "See quirks.md:207."}, name=folder))
 
