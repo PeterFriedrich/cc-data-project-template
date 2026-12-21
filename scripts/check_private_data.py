@@ -20,10 +20,12 @@ Three layers, compared with the private clone at run time:
              Whole words, any case, any mix of spaces, `-` and `_` between them; a
              term of 3 characters or fewer matches its exact case (TD, not <td>).
              Account numbers written with dashes belong here too.
-    amount   a number in a private text file with 5+ digits, or 4+ including cents
+    amount   a number in a private text file with 5+ digits, or 4+ including cents.
+             Also caught without its trailing zeros (8642 for 8,642.00, 97.5 for
+             97.50), unless that leaves a round number, a year or under 3 digits
 
 `leak_allow.txt` in the private clone clears a false alarm: `<value>  # <reason>`,
-where the value is an amount, a term, or a private file's path in the clone.
+where the value is one amount, a term, or a private file's path in the clone.
 
 It prints path, line and layer, NEVER a private value, the line it is on or the
 file it came from, and withholds a path that matches. Whole files are checked, not
@@ -54,11 +56,12 @@ MIN_IDENTICAL = 32
 MAX_SHOWN = 20
 WITHHELD = "(path withheld: it matches too)"
 
-# `1,234,567.89` is read both as one number and as CSV cells. Not part of a word
-# (a hash, `v12345`), except after CAD or USD.
+# Not part of a word (a hash, `v12345`), except beside CAD or USD. Thousands may be
+# split by a comma, underscore, space or no-break space.
 _BEFORE = r"(?:(?<![^\W_])|(?<=CAD)|(?<=USD))(?<!\d\.)"
-_AFTER = r"(?:\.\d+)?(?![^\W_]|\.\d)"
-GROUPED = re.compile(_BEFORE + r"\d{1,3}(?:,\d{3})+(?!\d)" + _AFTER)
+_AFTER = r"(?:\.\d+)?(?:(?=CAD|USD)|(?![^\W_]|\.\d))"
+GROUPED = r"\d{1,3}([,_ \u00a0\u202f])\d{3}(?:\1\d{3})*(?!\d)"
+NUMBER = re.compile(_BEFORE + "(?:" + GROUPED + r"|\d+)" + _AFTER)
 PLAIN = re.compile(_BEFORE + r"\d+" + _AFTER)
 
 
@@ -85,21 +88,37 @@ def decode(data):
     return None if b"\0" in data[:8000] else data.decode("utf-8", "replace")
 
 
-def amounts(text):
-    """Yield (normalised value, offset) for each distinctive number."""
-    for rx in (GROUPED, PLAIN):
-        for m in rx.finditer(text):
-            whole, _, frac = m.group().replace(",", "").partition(".")
-            whole = whole.lstrip("0")
-            if len(whole) + len(frac) >= (4 if len(frac) == 2 else 5):
-                frac = frac.rstrip("0")
-                yield whole + ("." + frac if frac else ""), m.start()
+def normalise(number):
+    """(value, distinctive as written, distinctive with its trailing zeros gone)"""
+    whole, _, frac = re.sub(r"[^\d.]", "", number).partition(".")
+    whole = whole.lstrip("0")
+    written = len(whole) + len(frac) >= (4 if len(frac) == 2 else 5)
+    frac = frac.rstrip("0")
+    if frac:
+        bare = len(whole) + len(frac) >= 3
+    else:
+        bare = len(whole) >= 4 and int(whole) % 100 != 0 and not 1900 <= int(whole) <= 2100
+    return whole + ("." + frac if frac else ""), written, written or bare
+
+
+def amounts(text, cells=False):
+    """Yield (offset, value, distinctive as written, distinctive at all). In a CSV
+    (`cells`) an unquoted `7,219.36` is also read as two cells."""
+    for m in NUMBER.finditer(text):
+        yield (m.start(),) + normalise(m.group())
+        if cells and "," in m.group() and text[max(m.start() - 1, 0)] not in "\"$":
+            for part in PLAIN.finditer(m.group()):
+                yield (m.start() + part.start(),) + normalise(part.group())
 
 
 def term_regex(term):
     words = [re.escape(w) for w in re.split(r"[\s_\-]+", term) if w]
     flags = "" if len(term) <= 3 else "(?i)"
     return re.compile(flags + r"(?<![^\W_])" + r"[\s_\-]*".join(words) + r"(?![^\W_])")
+
+
+def is_csv(name):
+    return name.lower().endswith(".csv")
 
 
 def blob_sha(data):
@@ -114,13 +133,14 @@ class Private:
         for n, line in enumerate(self._lines(root / ALLOW), 1):
             if not line.strip() or line.startswith("#"):
                 continue
-            value, _, reason = line.partition(" #")
+            value, reason = (re.split(r"\s+#", line, 1) + [""])[:2]
             if not value.strip() or not reason.strip():
                 raise CannotCheck("{} line {} needs `<value>  # <reason>`".format(ALLOW, n))
             allowed.add(value.strip().lower())
-        ok_amounts = {a for v in allowed for a, _ in amounts(v)}
+        # Only an entry that is one number clears an amount, not one that holds one.
+        ok_amounts = {normalise(v)[0] for v in allowed if NUMBER.fullmatch(v.lstrip("$"))}
 
-        terms = [l.partition(" #")[0].strip() for l in self._lines(root / TERMS)
+        terms = [re.split(r"\s+#", l, 1)[0].strip() for l in self._lines(root / TERMS)
                  if not l.startswith("#")]
         terms = [t for t in terms if t]
         if not terms:
@@ -130,8 +150,13 @@ class Private:
         self.terms = [term_regex(t) for t in terms if t.lower() not in allowed]
 
         self.blobs, self.amounts, self.unread = set(), set(), 0
-        files = 0
-        for base, dirs, names in os.walk(str(root), onerror=self._unreadable):
+        files, seen = 0, set()
+        for base, dirs, names in os.walk(str(root), onerror=self._unreadable,
+                                       followlinks=True):
+            if os.path.realpath(base) in seen:  # a link back into a folder already read
+                dirs[:] = []
+                continue
+            seen.add(os.path.realpath(base))
             dirs[:] = [d for d in dirs if d != ".git"]
             for name in names:
                 p = Path(base) / name
@@ -148,7 +173,8 @@ class Private:
                 if text is None:
                     self.unread += 1
                 else:
-                    self.amounts.update(a for a, _ in amounts(text))
+                    self.amounts.update(
+                        value for _, value, written, _ in amounts(text, is_csv(name)) if written)
         if not files:
             raise CannotCheck("the private clone holds no files to compare with")
         self.amounts -= ok_amounts
@@ -159,15 +185,15 @@ class Private:
 
     @staticmethod
     def _lines(path):
-        return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+        return path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
 
-    def find(self, text):
+    def find(self, text, cells=False):
         """Yield (offset, layer) for each match in `text`."""
         for rx in self.terms:
             for m in rx.finditer(text):
                 yield m.start(), "name"
-        for value, at in amounts(text):
-            if value in self.amounts:
+        for at, value, _, distinctive in amounts(text, cells):
+            if distinctive and value in self.amounts:
                 yield at, "amount"
 
 
@@ -195,11 +221,11 @@ class Check:
             self.found.add((shown, 0, "file"))
         text = decode(data)
         if text is not None:
-            self.text(shown, text)
+            self.text(shown, text, is_csv(path))
 
-    def text(self, where, text):
+    def text(self, where, text, cells=False):
         if self.private:
-            for at, layer in self.private.find(text):
+            for at, layer in self.private.find(text, cells):
                 self.found.add((where, text.count("\n", 0, at) + 1, layer))
 
 
@@ -268,16 +294,26 @@ def ref_line(line):
 def check_push(check, remote, lines):
     revs = []
     for line in lines:
-        _, sha, ref, old = ref_line(line)
+        _, sha, ref, _ = ref_line(line)
         if not sha.strip("0"):
             continue  # a delete publishes nothing
         check.path(ref)
         revs.append(sha)
-        if old.strip("0") and not subprocess.run(
-                ["git", "cat-file", "-e", old], stderr=subprocess.DEVNULL).returncode:
-            revs.append("^" + old)
     if revs:
-        check_commits(check, revs + ["--not", "--remotes=" + remote])
+        check_commits(check, revs + ["--not"] + on_remote(remote))
+
+
+def on_remote(remote):
+    """The commits the remote has now, of those this clone holds. Asked, not read from
+    `refs/remotes/`: a stale one would pass a leak since removed from the remote. If
+    the remote doesn't answer, nothing counts as public and everything is checked."""
+    try:
+        listed = git("ls-remote", remote, timeout=30)
+    except (CannotCheck, subprocess.TimeoutExpired):
+        return []
+    shas = {line.split(b"\t")[0] for line in listed.splitlines()}
+    known = git("cat-file", "--batch-check", input=b"\n".join(sorted(shas)) + b"\n")
+    return [l.split()[0].decode() for l in known.splitlines() if l.split()[1:2] == [b"commit"]]
 
 
 def strip_message(text):
@@ -382,6 +418,10 @@ def main(argv=None):
             if private and meta.split()[1] == "blob":
                 check.data(path, git("cat-file", "blob", meta.split()[2]), meta.split()[2])
     else:
+        if git("rev-parse", "--is-shallow-repository").strip() == b"true":
+            raise CannotCheck("this clone holds only recent commits. Run `git fetch --unshallow`")
+        for ref in git("for-each-ref", "--format=%(refname)").splitlines():
+            check.path(os.fsdecode(ref))
         check_commits(check, ["--all"])
 
     if publishes and private and private.unread:

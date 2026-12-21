@@ -185,6 +185,8 @@ clone and refuses a match. To switch it on:
 3. Run `python3 scripts/check_private_data.py --history` once. It reads every commit, so
    it finds what is already public.
 4. Commit and push. From then on, a machine without the private clone can't push.
+5. Merge the trunk into every open branch and worktree. ⚠️ Git runs the hooks of the
+   branch that is checked out, so a branch older than these hooks isn't checked at all.
 
 What it can't catch is in the script's docstring. It doesn't see PR titles, bodies or
 comments.

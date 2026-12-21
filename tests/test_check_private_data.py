@@ -20,7 +20,8 @@ CONFIG = "private-data-check.json"
 
 # Made up. The private ledger holds the amounts; leak_terms.txt the names.
 LEDGER = ("# Ledger\nopening balance $48,213.77\nunits 61.25\nround 73190\n"
-          "coffee 4.50 on 2026-03-04, 1200 points\n")
+          "coffee 4.50 on 2026-03-04, 1200 points\n"
+          "fee 5,317.00 rent 1,500.00 snack 10.00\n")
 TERMS = "Fernwick Mutual  # made-up bank\nZQ\n55-0192-7\n"
 SECRETS = ("48,213.77", "48213.77", "61.25", "73190", "Fernwick", "fernwick")
 
@@ -104,6 +105,10 @@ LEAKS = [
     ("amount", "7,61.25\n", 1),
     ("amount", "CAD73190 total\n", 1),
     ("amount", "id_73190\n", 1),
+    ("amount", "balance = 5317\n", 1),   # private 5,317.00, as Python prints it
+    ("amount", "n = 73_190\n", 1),
+    ("amount", "48 213.77 and 48\u00a0213.77\n", 1),
+    ("amount", "48213.77CAD\n", 1),
     ("name", "a\nb\nfernwick  mutual\n", 3),
     ("name", "FERNWICK_MUTUAL_KEY = 1\n", 1),
     ("name", "FernwickMutual\n", 1),
@@ -128,6 +133,8 @@ def test_a_leak_is_refused_at_commit_and_at_push(repo, layer, text, line):
     "sha a73190b, v73190, 73190.5.1, 3.73190\n",          # inside a longer token
     "<td>zq</td> fernwick\n",                             # short term's case; half a name
     "48213.78 73191\n",
+    "9,213.77 and 213.77\n",                              # the tail of 48,213.77
+    "10 of 1500, 4.5\n",                                  # private, but round or short
 ])
 def test_ordinary_text_goes_through(repo, text):
     repo.write("notes.txt", text)
@@ -355,3 +362,66 @@ def test_a_verbose_commits_diff_and_comments_are_not_the_message(repo):
         "fix\n# on fernwick-mutual\n# ------------------------ >8 ------------------------\n"
         "-48213.77\n")
     assert repo.run("--message", str(repo.tmp / "msg")) == (0, "")
+
+
+# Gaps found by /code-review on the first version.
+
+def test_a_csv_cell_after_a_short_cell_is_read(repo):
+    repo.write("data/raw/private/bank.csv", "7,219.36\n")
+    repo.write("a.csv", "8,219.36\n")
+    code, out = repo.commit()
+    assert code != 0 and "a.csv:1: matches a private amount" in out, out
+
+
+def test_a_private_amount_with_a_currency_code_attached_is_collected(repo):
+    repo.write("data/raw/private/more.md", "90817.26CAD\n")
+    repo.write("a.txt", "90817.26\n")
+    assert repo.commit()[0] != 0
+
+
+@pytest.mark.parametrize("terms", [
+    b"\xef\xbb\xbfFernwick Mutual\n", b"Fernwick Mutual\t# made-up bank\n"])
+def test_a_term_is_read_past_a_bom_and_a_tabbed_comment(repo, terms):
+    repo.write("data/raw/private/leak_terms.txt", terms)
+    repo.write("a.txt", "Fernwick Mutual\n")
+    assert repo.commit()[0] != 0
+
+
+@pytest.mark.parametrize("entry", ["statements/acct-73190.csv", "$48,173,190", "x 73190"])
+def test_an_allow_entry_clears_no_amount_inside_it(repo, entry):
+    repo.write("data/raw/private/leak_allow.txt", entry + "  # fine\n")
+    repo.write("a.txt", "73190\n")
+    assert repo.commit()[0] != 0
+
+
+def test_a_linked_folder_in_the_clone_is_read(repo):
+    (repo.tmp / "elsewhere").mkdir()
+    (repo.tmp / "elsewhere/s.md").write_text("90817.26\n")
+    (repo.private / "statements").symlink_to(repo.tmp / "elsewhere")
+    (repo.tmp / "elsewhere/loop").symlink_to(repo.tmp / "elsewhere")
+    repo.write("a.txt", "90817.26\n")
+    assert repo.commit()[0] != 0
+
+
+def test_history_refuses_a_shallow_clone(repo):
+    repo.git("clone", "-q", "--depth", "1", f"file://{repo.origin}", str(repo.tmp / "sh"))
+    shutil.copytree(repo.private, repo.tmp / "sh/data/raw/private")
+    repo.work = repo.tmp / "sh"
+    code, out = repo.run("--history")
+    assert code == 2 and "git fetch --unshallow" in out, out
+
+
+def test_history_reports_a_private_name_in_a_branch(repo):
+    repo.git("branch", "fernwick-mutual")
+    code, out = repo.run("--history")
+    assert code == 1 and "path withheld" in out, out
+
+
+def test_a_leak_already_removed_from_the_remote_is_not_pushed_back(repo):
+    # origin/feat still points at the leak here: this clone hasn't fetched since.
+    repo.leak("a.txt", "48213.77\n")
+    repo.git("push", "-q", "--no-verify", "origin", "feat")
+    subprocess.run(["git", "update-ref", "-d", "refs/heads/feat"], cwd=repo.origin,
+                   env=repo.env, check=True)
+    code, out = repo.push()
+    assert code != 0 and "a.txt:1: matches a private amount" in out, out
