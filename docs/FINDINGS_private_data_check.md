@@ -102,3 +102,35 @@ to block from the start and handle false alarms as they come up.
 3. `investment-research` takes the update, adds `leak_terms.txt` to its private repo,
    turns the check on and scans its history.
 4. PR text. Then offer it to the other projects with this layout, one at a time.
+
+## Review after the merge (2026-12-21, S30)
+
+#143 merged before its fixes commit (`0991294`) was re-reviewed. `/code-review medium` on
+that commit gave 10 findings; a security read by hand gave no vulnerability and two gaps
+(R4, R12). No project has the check switched on. **Nothing here is fixed.** All values are
+made up. "Reproduced" means the script's own functions were called with that input, not a
+full commit or push.
+
+| # | Finding | Effect | Status |
+|---|---|---|---|
+| R1 | A short number and a space join the amount after them: `2026-03-04 219.36` reads as 4219.36 | leak | reproduced, regression |
+| R2 | The same cuts a large amount: `2026-03-04 148,213.77` reads as 4148 and 213.77 | leak | reproduced, regression |
+| R3 | Comma lists outside `.csv` get one reading: `[7,219.36]` reads only as 7219.36 | leak | reproduced, regression |
+| R4 | A letter suffix hides the amount: `7,319.42CR`, `7,319.42DR`, `7319.42EUR`, in private and public files | leak | reproduced |
+| R5 | `on_remote` runs `git ls-remote <name>`, which asks the fetch URL. With a separate `pushurl`, commits only on the fetch side count as public | leak | not tested |
+| R6 | A broken link in the private clone is skipped silently, so its data isn't compared | leak | not tested; older than `0991294` |
+| R7 | When the remote is ahead of this clone, its unknown tip is dropped, so old public matches block a clean push | false alarm | not tested |
+| R8 | A linked folder walked before the real one records files under the link's path, so an allow entry for the real path does nothing | false alarm | not tested |
+| R9 | A link in the private clone that points into the public repo makes public files count as private | false alarm | not tested |
+| R10 | A quoted CSV cell with a sign or currency code (`"-48,213.77"`, `"CAD 48,213.77"`) also registers 213.77 | false alarm | reproduced |
+| R11 | Allow entries `CAD 73,190`, `73,190 CAD` and `-73190` are ignored without a message | false alarm | reproduced |
+| R12 | `strip_message` drops lines starting with `#`, which `git commit -m` keeps | missed at commit | stripping reproduced; that the push check catches it was only read in the code |
+
+**Proposed fix, not agreed yet.** Read public text every plausible way, because a false
+alarm is cheaper than a leak; give private text split readings only where the format is
+ambiguous. Fix the rest one by one, each with a test that goes red without its fix, then
+review the new diff again: the last round of fixes caused R1 to R3.
+
+Question first: the number pattern has been patched repeatedly. Decide whether one regex
+should keep doing this, or whether a small tokenizer that yields every reading is simpler
+to get right.
