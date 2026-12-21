@@ -130,3 +130,21 @@ def test_other_refs_go_through_while_on_a_merged_branch(push, what):
          "--no-gpg-sign", check=True)
     r = push("MERGED", *what)
     assert r.returncode == 0, r.stderr
+
+
+def test_a_source_written_with_spaces_is_still_judged(push):
+    # git copies the source as typed into the line, so fields count from the right.
+    r = push("MERGED", ":/feat work:refs/heads/feat")
+    assert r.returncode != 0 and "BLOCKED: 'feat'" in r.stderr, r.stderr
+
+
+def test_a_merged_branch_goes_through_when_the_same_push_lands_it_on_the_trunk(push):
+    r = push("MERGED", "feat:master", "feat")
+    assert r.returncode == 0, r.stderr
+
+
+def test_a_block_says_the_other_refs_were_held_back(push):
+    _git(push.work, "branch", "aaa", check=True)
+    r = push("MERGED", "aaa", "feat")
+    assert r.returncode != 0 and "Nothing was pushed" in r.stderr, r.stderr
+    assert "Nothing was pushed" not in push("MERGED", "feat").stderr
