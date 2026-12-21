@@ -29,8 +29,10 @@ here the values themselves are the secret.
   git passes on stdin. This is the last gate before publication, and it catches a commit
   made with `--no-verify`. The current hook reads `HEAD` instead (T-12 step 3), so do that
   fix first.
-- `private-data-check.json`, tracked, in the project only: turns the check on, and lists
-  allowed exceptions as path plus reason. It never holds a private value.
+- `private-data-check.json`, tracked, in the project only: turns the check on. It never
+  holds a private value.
+- `leak_allow.txt`, in the private repo: values cleared as false alarms, each with a reason.
+  It is private because listing a cleared amount in the public repo would point at it.
 
 **What counts as private data.** Three layers, the most certain first:
 1. **Files.** Anything staged under `data/raw/private/`, or a file identical to one in the
@@ -42,13 +44,17 @@ here the values themselves are the secret.
    removed, matched only when distinctive: 5 or more digits, or 4 or more including cents.
 
 **Output.** Path, line number and layer, for example `docs/x.md:12: matches a private
-amount`. Never the value, the matched line or the private file it came from. If the path
+amount`. A refusal names the layer and says how to clear a false alarm: add the value to
+`leak_allow.txt`, only after the owner agrees it is one.
+Never the value, the matched line or the private file it came from. If the path
 itself matches, the path is withheld too. Nothing is cached or logged.
 
 **When the private clone is missing**
 - A worktree looks in the main clone, found with `git rev-parse --git-common-dir`.
-- If it still isn't there, layers 2 and 3 can't run. The check prints
-  `SKIPPED: private clone not found; names and amounts were NOT checked`, and never "OK".
+- If it still isn't there, layers 2 and 3 can't run. **A push is refused**, with a message
+  saying the private clone is missing and where to clone it. A commit goes through, printing
+  `SKIPPED: private clone not found; names and amounts were NOT checked`, never "OK".
+  So a cloud session without the clone can't push in a project that opted in.
 - A clone that is present but has no readable files or an empty `leak_terms.txt` fails.
   Otherwise the check would pass having compared against nothing.
 - CI has no private clone, so it runs layer 1's path rule and prints the same SKIPPED line.
@@ -57,7 +63,8 @@ itself matches, the path is withheld too. Nothing is cached or logged.
 **Tests**, all with made-up data in a temporary repo:
 - one planted leak per layer is refused, in a file, in a commit message and at push;
 - the made-up value never appears in stdout or stderr;
-- a missing clone prints SKIPPED; an empty one fails;
+- with the clone missing, a push is refused and a commit prints SKIPPED; an empty one fails;
+- a value in `leak_allow.txt` passes, and a different one is still refused;
 - a worktree finds the main clone's private data;
 - a project that hasn't opted in gets no output;
 - each planted-leak test is shown to go red with its layer disabled, before merge.
@@ -79,18 +86,14 @@ keep current, for a check that runs too late).
 
 How often layer 3 would flag an innocent number. A script that compared the private and
 public files and printed only counts was blocked by this session's permissions, so no
-private file was read for this proposal. The 5-digit threshold is a guess. The session
-that owns each project should measure it, printing counts only, before layer 3 can block.
+private file was read for this proposal. The 5-digit threshold is a guess. The owner chose
+to block from the start and handle false alarms as they come up.
 
-## Open choices for the owner
+## Owner's choices (2026-12-21, relayed by `server`)
 
-1. **No private clone at push time: allow or refuse?** Recommended: allow, with the
-   SKIPPED line. A cloud session loses unpushed work, and one without the clone has no
-   private files to copy from, though it may still know figures from the chat.
-2. **Amounts: block from day one, or warn until the false alarms are counted?**
-   Recommended: warn first. Files and names block from the start.
-3. **Cover PR text in the first version?** Recommended: yes for `investment-research`,
-   as a separate second PR, since its rule names PR text.
+1. **No private clone at push time:** refuse the push.
+2. **Amounts:** block from the start, and fail loudly.
+3. **PR text:** covered, as a second PR.
 
 ## Order of work
 
