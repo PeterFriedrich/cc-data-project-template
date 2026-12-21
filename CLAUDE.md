@@ -35,7 +35,7 @@
 
 ## Token Efficiency
 - **Never `Read` raw data files** (`.geojson`/`.csv`/large `.json`) — inspect via a small python summary instead. See `docs/TOKEN_EFFICIENCY.md`.
-- Read only the **latest** session summary for your role; keep the 3 most recent **per role** at top level, archive older — enforced by `tests/test_loaded_path.py`. A second session on a worktree (`<repo>-<role>`) ends its handoff names with `-<role>`, and the role is listed in `ROLES` in `scripts/handoff_gap.py` (the test and the SessionStart hook both read it).
+- One handoff file per session, named `YYYY-MM-DD_HHMM.md` in UTC (`date -u +%F_%H%M`), never appended to by another session; the session number goes in its header. Read only the **latest** session summary for your role; keep the 3 most recent **per role** at top level, archive older — enforced by `tests/test_loaded_path.py`. A second session on a worktree (`<repo>-<role>`) ends its handoff names with `-<role>`, and the role is listed in `ROLES` in `scripts/handoff_gap.py` (the test and the SessionStart hook both read it).
 
 ## Session Management
 - **At session start, run `gh issue list --state open` — nothing pushes these to a model.** Automated reports file GitHub issues that email the owner and nobody else; a session sees them solely by going to look. ⚠️ **A working guard on a channel nobody reads is the standing failure mode** — treat an unread report as a finding, not as background.
