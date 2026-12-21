@@ -1,6 +1,6 @@
 # Proposal: a check that keeps private data out of a public repo (TODO T-32)
 
-Written 2026-12-21 at the request of the `server` session. **A proposal: nothing is built.**
+Written 2026-12-21 at the request of the `server` session. **Built 2026-12-21; the script's docstring is the current description.**
 First user: `investment-research`, a public code repo whose private data sits in a
 separate private repo cloned at the gitignored `data/raw/private/`. Its `CLAUDE.md` bans
 the owner's money data from tracked files, commit messages and PR text; no check

@@ -16,6 +16,7 @@ channel nobody reads is not a guard.**
 | `CLAUDE.md` skeleton | Sessions that start without the rules, or with rules Claude can derive itself |
 | `/handoff` skill + `scripts/handoff_gap.py` (SessionStart/End hooks) | Context wiped without a written record — the hook **names the unrecorded commits** and is silent when nothing is owed |
 | `.githooks/pre-push` | Pushing to a branch whose PR already merged (work reaches origin, never master) |
+| `scripts/check_private_data.py` + `.githooks/pre-commit`, `commit-msg`, `pre-push` | Private data published from a public code repo whose data sits in a private one — **off until a project adds `private-data-check.json`** (`docs/COPIER.md` §"Keep private data out of a public repo") |
 | `tests/test_loaded_path.py` | The handoff pile growing into every session's mandatory reading; the archive being deleted instead of appended to |
 | `scripts/check_decisions_log.py` | A decision recorded with no test protecting it; a superseded row left looking current |
 | `scripts/check_doc_citations.py` | A doc citation that rots in place (line numbers banned; `§N` pointers verified) |

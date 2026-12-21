@@ -171,3 +171,20 @@ Instead, copy the pieces that fit by hand and treat them as forks:
 
 Done this way 2026-10-30: `landing_page` (b80ec62, from `31bd28d`) and
 `regenx_app_refactor` (Nitrolytics PR #3).
+
+## Keep private data out of a public repo
+
+For a public code repo whose private data is a separate private repo cloned at a
+gitignored folder. The check compares each commit, commit message and push with that
+clone and refuses a match. To switch it on:
+
+1. In the private repo, add `leak_terms.txt`: one name per line (institutions, account
+   nicknames, account numbers written with dashes). An empty list refuses everything.
+2. Add `private-data-check.json` to the public repo:
+   `{"private_dir": "data/raw/private", "private_repo": "owner/name-data"}`
+3. Run `python3 scripts/check_private_data.py --history` once. It reads every commit, so
+   it finds what is already public.
+4. Commit and push. From then on, a machine without the private clone can't push.
+
+What it can't catch is in the script's docstring. It doesn't see PR titles, bodies or
+comments.

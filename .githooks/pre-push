@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Refuse to push to a branch whose PR is already MERGED.
+# Two checks. First, private data: refuse a push that would publish any, in a
+# project that switched that on. It catches a commit made with --no-verify, and it
+# fails CLOSED (scripts/check_private_data.py).
+#
+# Second: refuse to push to a branch whose PR is already MERGED.
 #
 # The owner merges PRs mid-session, often within minutes. Commits pushed to
 # the branch AFTER that merge land on a dead branch: they are on origin, they
@@ -10,12 +14,15 @@
 # "Check the PR before committing" fires once, at the start; the danger is every
 # push AFTER the merge. A hook fires at the only moment that matters.
 #
-# Fails OPEN — no gh, no auth, no network, no PR: push proceeds. This guards a
+# This second one fails OPEN — no gh, no auth, no network, no PR: push proceeds. This guards a
 # known footgun; it must never be the reason work cannot be saved (see CLAUDE.md
 # on ephemeral remote VMs, where an unpushed commit is a lost commit).
 #
 # Escape hatch: git push --no-verify
 set -uo pipefail
+
+pushed="$(cat)"
+bash "${0%/*}/private-data" --push "${1:-origin}" <<<"$pushed" || exit 1
 
 command -v gh >/dev/null 2>&1 || exit 0
 
@@ -25,6 +32,7 @@ command -v gh >/dev/null 2>&1 || exit 0
 # from the right.
 shas=() refs=() trunk=()
 while read -r line; do
+  [ -n "$line" ] || continue
   line="${line% *}"; ref="${line##* }"
   line="${line% *}"; sha="${line##* }"
   shas+=("$sha") refs+=("$ref")
@@ -32,7 +40,7 @@ while read -r line; do
   case "$ref" in refs/heads/master|refs/heads/main)
     case "$sha" in *[!0]*) trunk+=("^$sha") ;; esac ;;
   esac
-done
+done <<<"$pushed"
 
 blocked=0
 for i in "${!shas[@]}"; do
