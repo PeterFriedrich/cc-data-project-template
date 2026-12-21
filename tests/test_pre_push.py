@@ -28,7 +28,7 @@ def _git(cwd, *args, env=None, check=False):
 def push(tmp_path):
     """Returns push(pr_state, *refspecs, gh=True) -> CompletedProcess of `git
     push` (default refspec `feat`), from a clone on branch `feat` with one commit
-    not on origin/master. The stand-in `gh` knows a PR for `feat` only."""
+    not on origin/master. The stand-in `gh` knows a PR for `feat` and `master`."""
     origin, work, bin_ = tmp_path / "origin.git", tmp_path / "work", tmp_path / "bin"
     bin_.mkdir()
     for t in TOOLS:
@@ -57,9 +57,9 @@ def push(tmp_path):
         if fake.exists():
             fake.unlink()
         if gh:
-            # Only `feat` has a PR, as with the real `gh pr view <branch>`. It
+            # `feat` and `master` have a PR, as with the real `gh pr view <branch>`. It
             # drains stdin: the hook must not let `gh` eat the other ref lines.
-            fake.write_text(f'#!/bin/sh\ncat >/dev/null\n[ "$3" = feat ] && echo {state}\n')
+            fake.write_text(f'#!/bin/sh\ncat >/dev/null\ncase "$3" in feat|master) echo {state};; *) exit 1;; esac\n')
             fake.chmod(0o755)
         env = {"PATH": str(bin_), "HOME": str(tmp_path),
                "GIT_CONFIG_NOSYSTEM": "1"}
