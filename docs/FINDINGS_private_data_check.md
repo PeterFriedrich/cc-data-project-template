@@ -107,8 +107,8 @@ to block from the start and handle false alarms as they come up.
 
 #143 merged before its fixes commit (`0991294`) was re-reviewed. `/code-review medium` on
 that commit gave 10 findings; a security read by hand gave no vulnerability and two gaps
-(R4, R12). No project has the check switched on. **Nothing here is fixed.** All values are
-made up. "Reproduced" means the script's own functions were called with that input, not a
+(R4, R12). No project has the check switched on. All values are
+made up. **Fixed 2026-12-22, see "Fixed" below.** "Reproduced" means the script's own functions were called with that input, not a
 full commit or push.
 
 | # | Finding | Effect | Status |
@@ -139,7 +139,7 @@ to get right.
 
 The script read again from scratch, and every idea run through the real hooks in a scratch
 repo with made-up values. R5 to R9 and R12 are all real (table above). Eight more, which
-neither earlier review had. **Nothing here is fixed.**
+neither earlier review had. **Fixed since; see "Fixed" below.**
 
 | # | Finding | Effect |
 |---|---|---|
@@ -166,7 +166,7 @@ compare, so more chances of a false alarm: 18% more distinct values in this repo
 `edmonton-land-value`, 55% in `edmonton-tax-viz`. Run time was the same. That is not a
 false-alarm rate, which still hasn't been measured.
 
-**Proposed fix, one PR, not agreed yet:**
+**Proposed fix, one PR** (agreed 2026-12-22, built the same day; see below):
 1. Replace the number patterns with the tokenizer for public text. Private text takes the
    joined reading, plus the split ones only where the format is ambiguous. Read private CSV
    with the `csv` module. Also read a number with more than two decimals rounded to cents,
@@ -185,3 +185,29 @@ false-alarm rate, which still hasn't been measured.
 
 Each gets a test that goes red without its fix, then `/code-review` on the diff before the
 merge.
+
+## Fixed (2026-12-22)
+
+R1 to R17, R19 and R20, each with a test that was seen to go red with its fix taken out.
+Built as planned, with these differences:
+- **R7:** the plan was to trust remote-tracking refs when the remote's tip descends from
+  them. That can't be known without the tip, so the check fetches the branch tips this
+  clone lacks, without touching any ref.
+- **R9:** a link into the public repo is skipped only for a file already on the remote's
+  trunk. One that isn't there yet could still be a leak.
+- **R12:** git tells its hooks when no editor was used, and only then does it keep `#` lines.
+- **R13:** reads every file version the private repo's git history holds, skipping lines it
+  has already read. 300 versions of a 2,000-line CSV (made up) took 1.1 s.
+- **R20:** fixed after all; it cost one line.
+
+`/code-review medium` on the fix gave 9 findings. Eight are fixed, each with a test: a first
+push to an empty remote crashed; an old PDF's bytes counted as amounts; padding zeros made
+0 and 1 distinctive; a public file with private edits was skipped through a link; an allow
+entry didn't clear a float; `48213.77CADtotal`, `Smith, John` and Windows-1252 accents were
+missed. The ninth is left: `(7,219.36)`, or `7,219.36` alone on a line of a private file that
+isn't a `.csv`, is read as one amount. That is how accounts write a negative or a total, and
+splitting each one would add a false value every time.
+
+Still not caught: that, R18, a decimal comma, whole cents, a name joined to another word, and
+a float rounded to fewer than 7 decimals. The false-alarm rate is still unmeasured, and
+comparing with history raises it.
