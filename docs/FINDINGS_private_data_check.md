@@ -117,16 +117,16 @@ full commit or push.
 | R2 | The same cuts a large amount: `2026-03-04 148,213.77` reads as 4148 and 213.77 | leak | reproduced, regression |
 | R3 | Comma lists outside `.csv` get one reading: `[7,219.36]` reads only as 7219.36 | leak | reproduced, regression |
 | R4 | A letter suffix hides the amount: `7,319.42CR`, `7,319.42DR`, `7319.42EUR`, in private and public files | leak | reproduced |
-| R5 | `on_remote` runs `git ls-remote <name>`, which asks the fetch URL. With a separate `pushurl`, commits only on the fetch side count as public | leak | not tested |
-| R6 | A broken link in the private clone is skipped silently, so its data isn't compared | leak | not tested; older than `0991294` |
-| R7 | When the remote is ahead of this clone, its unknown tip is dropped, so old public matches block a clean push | false alarm | not tested |
-| R8 | A linked folder walked before the real one records files under the link's path, so an allow entry for the real path does nothing | false alarm | not tested |
-| R9 | A link in the private clone that points into the public repo makes public files count as private | false alarm | not tested |
+| R5 | `on_remote` runs `git ls-remote <name>`, which asks the fetch URL. With a separate `pushurl`, commits only on the fetch side count as public | leak | reproduced 2026-12-22 |
+| R6 | A broken link in the private clone is skipped silently, so its data isn't compared | leak | reproduced 2026-12-22; older than `0991294` |
+| R7 | When the remote is ahead of this clone, its unknown tip is dropped, so old public matches block a clean push | false alarm | reproduced 2026-12-22 |
+| R8 | A linked folder walked before the real one records files under the link's path, so an allow entry for the real path does nothing | false alarm | reproduced 2026-12-22; only when the filesystem lists the link first |
+| R9 | A link in the private clone that points into the public repo makes public files count as private | false alarm | reproduced 2026-12-22 |
 | R10 | A quoted CSV cell with a sign or currency code (`"-48,213.77"`, `"CAD 48,213.77"`) also registers 213.77 | false alarm | reproduced |
 | R11 | Allow entries `CAD 73,190`, `73,190 CAD` and `-73190` are ignored without a message | false alarm | reproduced |
-| R12 | `strip_message` drops lines starting with `#`, which `git commit -m` keeps | missed at commit | stripping reproduced; that the push check catches it was only read in the code |
+| R12 | `strip_message` drops lines starting with `#`, which `git commit -m` keeps | missed at commit | reproduced 2026-12-22: the commit goes through, the push is refused |
 
-**Proposed fix, not agreed yet.** Read public text every plausible way, because a false
+**Proposed fix, not agreed yet** (updated in the next section). Read public text every plausible way, because a false
 alarm is cheaper than a leak; give private text split readings only where the format is
 ambiguous. Fix the rest one by one, each with a test that goes red without its fix, then
 review the new diff again: the last round of fixes caused R1 to R3.
@@ -134,3 +134,53 @@ review the new diff again: the last round of fixes caused R1 to R3.
 Question first: the number pattern has been patched repeatedly. Decide whether one regex
 should keep doing this, or whether a small tokenizer that yields every reading is simpler
 to get right.
+
+## Second review (2026-12-22, S32)
+
+The script read again from scratch, and every idea run through the real hooks in a scratch
+repo with made-up values. R5 to R9 and R12 are all real (table above). Eight more, which
+neither earlier review had. **Nothing here is fixed.**
+
+| # | Finding | Effect |
+|---|---|---|
+| R13 | Only the private clone's current files are compared. A balance that was overwritten and committed there is still private, but passes in public | leak |
+| R14 | In JSON and notebooks, `\t` or `\n` is written as a letter, so a number or name right after one is read as part of a word (`"Cash\t48213.77"`) | leak |
+| R15 | A name is missed when written another way: a decomposed or `\u00e9` accent, a curly apostrophe, `&amp;`, `%20`, a `.` or `,` between words, a comment marker at a line break, or a word or digit joined on (`myFernwickMutual`, `FernwickMutual2026`) | leak |
+| R16 | An amount is missed when written another way: thin space, `'` or `&nbsp;` between thousands, lower-case `cad`, a unit (`73190km`), float noise (`48213.770000000004`), a decimal comma, whole cents | leak |
+| R17 | A commit's author and committer names aren't checked, only its message | leak |
+| R18 | The check is off on a branch without the config when the trunk is neither `master` nor `main` | leak |
+| R19 | At push, a file whose content exists at two paths is read under one of them, so a `.csv` can lose its cell-by-cell reading | leak |
+| R20 | A run of more than 4,300 digits crashes the check, which refuses | false alarm |
+
+How likely each is was measured only for R14: no number follows an escaped tab or newline
+in the 47 `.json` and `.ipynb` files of `edmonton-tax-viz`, `edmonton-land-value` and
+`alberta-regional-viz`. R13 needs no unusual formatting, only a balance that changes, so it
+matters most.
+
+**Regex or tokenizer: a tokenizer.** A 20-line prototype finds each run of digits, then
+yields it alone and joined to the three-digit groups after it. It read all 11 leak cases
+tried from R1 to R4, R14 and R16, which the regex missed, and the 4 the regex already read.
+Both ignored 4 lookalikes (a hash, `v12345`, a version number, a hex constant). R19 goes away
+with it, because no reading depends on the file's name. The price is more numbers to
+compare, so more chances of a false alarm: 18% more distinct values in this repo, 7% in
+`edmonton-land-value`, 55% in `edmonton-tax-viz`. Run time was the same. That is not a
+false-alarm rate, which still hasn't been measured.
+
+**Proposed fix, one PR, not agreed yet:**
+1. Replace the number patterns with the tokenizer for public text. Private text takes the
+   joined reading, plus the split ones only where the format is ambiguous. Read private CSV
+   with the `csv` module (R1 to R4, R10, R14, R16, R19).
+2. Compare against the private repo's git history too, not only its current files (R13).
+3. Undo JSON, HTML and URL escapes and normalise accents and apostrophes before matching
+   names (R14, R15). Leave out names joined to other words: matching inside words would flag
+   ordinary text.
+4. Ask the push URL (R5). Count the remote-tracking refs as public only when the remote's
+   tip descends from them (R7).
+5. Refuse on a broken link (R6), file linked folders under their real path (R8), and skip
+   links into the public repo (R9).
+6. Say so when an allow entry can't be read (R11). Check author names (R17), and `#` lines
+   in a commit message (R12).
+7. Leave R18, R20, a decimal comma and whole cents as documented limits.
+
+Each gets a test that goes red without its fix, then `/code-review` on the diff before the
+merge.
