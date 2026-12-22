@@ -169,7 +169,8 @@ false-alarm rate, which still hasn't been measured.
 **Proposed fix, one PR, not agreed yet:**
 1. Replace the number patterns with the tokenizer for public text. Private text takes the
    joined reading, plus the split ones only where the format is ambiguous. Read private CSV
-   with the `csv` module (R1 to R4, R10, R14, R16, R19).
+   with the `csv` module. Also read a number with more than two decimals rounded to cents,
+   which the prototype doesn't do yet (R1 to R4, R10, R14, R16, R19).
 2. Compare against the private repo's git history too, not only its current files (R13).
 3. Undo JSON, HTML and URL escapes and normalise accents and apostrophes before matching
    names (R14, R15). Leave out names joined to other words: matching inside words would flag
