@@ -84,8 +84,11 @@ def test_silent_when_every_changed_file_was_deleted_here(tmp_path, remote, capsy
 def test_a_file_the_project_lacks_is_listed_when_the_template_added_or_renamed_it(tmp_path, remote):
     remote["files"] = [{"filename": "docs/NEW.md", "status": "added"},
                        {"filename": "scripts/brief.py", "status": "renamed",
-                        "previous_filename": "scripts/make_brief.py"}]
-    assert td.drift(_project(tmp_path))["files"] == ["docs/NEW.md", "scripts/brief.py"]
+                        "previous_filename": "scripts/make_brief.py"},
+                       # never shipped, or deleted here: the new path still arrives
+                       {"filename": "docs/GUIDE.md", "status": "renamed",
+                        "previous_filename": "docs/FINDINGS_x.md"}]
+    assert td.drift(_project(tmp_path))["files"] == ["docs/GUIDE.md", "docs/NEW.md", "scripts/brief.py"]
 
 
 def test_a_skeletons_change_is_listed_when_the_project_has_the_ledger(tmp_path, remote):

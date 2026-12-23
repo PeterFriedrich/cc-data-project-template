@@ -88,8 +88,8 @@ def deleted_here(f: dict, root: Path) -> bool:
     """The project dropped this file, so an update won't bring it back
     (`docs/COPIER.md`). One the template added or renamed is missing here
     because it hasn't arrived yet."""
-    names = [f["filename"], f.get("previous_filename", f["filename"])]
-    return f.get("status") != "added" and not any((root / n.removesuffix(".jinja")).exists() for n in names)
+    return (f.get("status") not in ("added", "renamed")
+            and not (root / f["filename"].removesuffix(".jinja")).exists())
 
 
 def remote_head(repo: str) -> str | None:
