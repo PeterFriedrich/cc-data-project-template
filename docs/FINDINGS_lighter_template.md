@@ -40,8 +40,8 @@ A file a project deletes stays deleted through `copier update`
 (`docs/COPIER.md` §"What an update does to a missing or dropped file"). But
 `template_drift.py` compares template commits and never looks at the project's own files,
 so it keeps listing a deleted file each time the template changes it. Read from the code,
-not run. The fix is small: leave out a changed file the project doesn't have, unless the
-template has just added it.
+not run. Fixed in PR #161: a changed file the project doesn't have is left out, unless the
+template added or renamed it.
 
 ## What breaks when a piece is removed (part 2)
 
