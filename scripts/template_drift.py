@@ -84,6 +84,14 @@ def reaches_project(path: str) -> bool:
     return not any(fnmatch.fnmatch(path, pat) for pat in IGNORED)
 
 
+def deleted_here(f: dict, root: Path) -> bool:
+    """The project dropped this file, so an update won't bring it back
+    (`docs/COPIER.md`). One the template added or renamed is missing here
+    because it hasn't arrived yet."""
+    names = [f["filename"], f.get("previous_filename", f["filename"])]
+    return f.get("status") != "added" and not any((root / n.removesuffix(".jinja")).exists() for n in names)
+
+
 def remote_head(repo: str) -> str | None:
     out = subprocess.run(["git", "ls-remote", f"https://github.com/{repo}", "HEAD"],
                          capture_output=True, text=True, timeout=TIMEOUT)
@@ -116,7 +124,8 @@ def drift(root: Path = ROOT) -> dict | None:
     data = compare(repo, base, head)
     if data.get("status") not in ("ahead", "diverged"):
         return None
-    files = sorted(f["filename"] for f in data.get("files", []) if reaches_project(f["filename"]))
+    files = sorted(f["filename"] for f in data.get("files", [])
+                   if reaches_project(f["filename"]) and not deleted_here(f, root))
     if not files:
         return None
     return {"repo": repo, "base": base, "head": head[:7], "files": files}
