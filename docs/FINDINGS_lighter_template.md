@@ -42,3 +42,31 @@ A file a project deletes stays deleted through `copier update`
 so it keeps listing a deleted file each time the template changes it. Read from the code,
 not run. The fix is small: leave out a changed file the project doesn't have, unless the
 template has just added it.
+
+## What breaks when a piece is removed (part 2)
+
+Run 2026-12-23: a project rendered from the template (62 files), one piece removed at a
+time, then `pytest` and the six guard commands from `tests.yml`. The untouched project
+passed everything. The hooks in `.claude/settings.json` were not run.
+
+| Piece removed | What broke | Also edit |
+|---|---|---|
+| `project-audit` skill + `AUDIT_LEDGER.md` | Nothing | `CLAUDE.md` |
+| `CLAUDE_WEB.md`, `make_brief.py` and its test | Nothing | `CLAUDE.md`, `handoff` skill |
+| `WEB_CACHE_BUSTING.md` | Nothing | `CLAUDE.md` |
+| `DATA_ISSUES.md` | Nothing | `CLAUDE.md` |
+| `REMOTE_VM.md` | Nothing | `CLAUDE.md` (two places) |
+| `retrieval_report.py`; `CONTRIBUTING.md`; the `steward` skill | Nothing | `CLAUDE.md` for `steward` |
+| `todo_archive.py`, `todo_ids.py`, their tests, `TODO_archive.md` | Nothing | `CLAUDE.md` |
+| `CHANGE_PIPELINE.md` | Nothing: the fit-table guard passes on a missing doc | `CLAUDE.md` |
+| `template_drift.py` and its test | Nothing in CI | Its session-start hook, which would call a missing file |
+| `ASSUMPTIONS.md`, its guard and test | Its CI step | `tests.yml`, `CLAUDE.md`, `project-audit`; the doc comes back on update |
+| The fit-table guard and test | Its CI step | `tests.yml` |
+| The citation guard and test | Its CI step | `tests.yml` |
+| `check_private_data.py`, its test and three hook files | Its CI step and 6 or more `pre-push` tests | Not safe to remove: `pre-push` calls it |
+| `DECISIONS.md`, its guard and test | Four CI steps and three test files | Not safe to remove: two other guards import `check_decisions_log.py` |
+| All of `tests/` | `pytest` fails with no tests | Not safe to remove |
+
+**A pass here doesn't mean nothing is left dangling.** Removing a doc leaves its `CLAUDE.md`
+line pointing at a missing file, and the citation guard only warns about that. So the guide
+has to name the lines to edit.
