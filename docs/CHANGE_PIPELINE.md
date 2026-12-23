@@ -59,10 +59,9 @@ own copy; `copier update` keeps that edit.
 6. **Break each new or changed guard on purpose.** Revert the fix or mutate
    the check, confirm its test goes red, then restore it. A test that passes
    either way guards nothing; on template PR #37 this caught one.
-7. **Review the diff** (*trial*: follow it where the owner has started the
-   trial; TODO J in the template decides whether it becomes the rule). Run
-   `/code-review` on a diff that touches code, at the level below. Fix or resolve each finding with a reason. Docs-only diffs skip
-   this step.
+7. **Review the diff** (a habit; required on a high-risk PR, see 3.1). Run
+   `/code-review` on a diff that touches code, at the level below. Fix or
+   resolve each finding with a reason. Docs-only diffs skip this step.
    - `medium`: a change to a published number, a data contract or `src/`.
    - `low`: tooling, guards, tests.
    - `ultra`: only when the owner starts it; it is billed.
@@ -112,7 +111,7 @@ own copy; `copier update` keeps that edit.
        published number;
      - **medium:** other `src/`, `scripts/`, tests that change;
      - **low:** docs, `TODO.md`, handoffs, tests only added.
-   - `Code review:` (*trial*, with 1.7) the level, the finding count, and
+   - `Code review:` (with 1.7) the level, the finding count, and
      what happened to them ("medium, 4 findings: 2 fixed, 1 intended, 1
      pre-existing, now a TODO item"), or "skipped (docs only)".
    - `Tested:` what ran and what it returned (step 1.5), and old → new for
@@ -257,12 +256,12 @@ the point: it shows the owner a gap, such as `master` with no required check.
 | | Verify, and show the output | not evaluated |
 | | A moved published number shown old → new, with why | not evaluated |
 | | Break each new or changed guard on purpose | not evaluated |
-| | Review the diff with `/code-review` (trial) | not evaluated |
+| | Review the diff with `/code-review` | not evaluated |
 | | `/security-review` on this repo's risky paths (list them) | not evaluated |
 | | A kind of finding seen twice is fixed at the source | not evaluated |
 | | Commit each working unit | not evaluated |
 | The PR | A fresh branch from `origin/master` per PR | not evaluated |
-| | `Code review:` line in the description (trial) | not evaluated |
+| | `Code review:` line in the description | not evaluated |
 | | Pre-existing findings go to `TODO.md` or a ledger, not this PR | not evaluated |
 | | A bug-fix PR names its cause | not evaluated |
 | | The description carries `Tested:` and `Undo:` | not evaluated |
