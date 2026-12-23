@@ -31,6 +31,9 @@ RAN = [
     "Code review: `/code-review medium` ran on the branch and gave 1 important + 4 nits.",
     "Code review: medium (src/, CI). One important finding fixed: a stalled host",
     "Code review: medium, 6 findings; 4 fixed, 2 skipped.",
+    "Code review: security: 0 findings; medium, 4 findings: fixed",
+    "Code review: medium (security-sensitive paths), 3 security findings, all fixed",
+    "Code review: the page (#122) had `/code-review medium`, 0 important findings.",
     "Code review: medium on the whole diff, run twice after a rebase,\n12 findings: all fixed",
 ]
 
@@ -46,8 +49,19 @@ DID_NOT_RUN = [
     "Code review: `/code-review low` returned nothing, because that level skips test files",
     "Code review: medium",
     "Code review: medium. Security: 0 findings",
+    "Code review: medium, security 0 findings",
+    "Code review (medium): not run, 0 findings",
+    "Code review: medium, not run yet; security 0 findings",
+    "Code review: medium; /security-review found 0 findings",
+    "Code review: medium pending, no findings yet",
+    "Code review: will run `/code-review medium` before merge, no findings yet",
+    "Code review: skipped `/code-review medium`, no findings",
+    "Code review: read by hand, confidence high, no issues",
+    "Code review: high risk but tiny, no issues",
     "Code review: small change to a high-risk file, no issues",
     "Code review: 1 finding by reading it through; medium felt like too much",
+    "Code review: 3 issues fixed by hand; `/code-review medium` returned nothing",
+    "Code review: medium\nTested: by hand, 2 issues found",
     "Code review:\nTested: medium suite, 0 issues",
     "We should run `/code-review medium` here; it usually has 5 findings.",
 ]
@@ -86,6 +100,17 @@ def test_the_highest_stated_tier_counts():
     assert cb.stated_tier("Risk: low (docs)\nRisk: high (`src/`)\nRisk: medium") == "high"
 
 
+@pytest.mark.parametrize("line, tier", [
+    ("Risk: low (docs), high (`tests.yml`)", "high"),
+    ("Risk: medium/high (`src/`)", "high"),
+    ("Risk: medium (`scripts/`, no high path)", "medium"),
+    ("Risk: low. Nothing high here.", "low"),
+    ("Risk: low, a high-traffic page", "low"),
+])
+def test_a_line_naming_several_tiers_counts_as_the_highest(line, tier):
+    assert cb.stated_tier(line) == tier
+
+
 def test_an_example_in_a_code_fence_is_not_a_review():
     assert cb.check("Risk: high\n```\nCode review: medium, 4 findings\n```\n", CODE)
 
@@ -98,6 +123,8 @@ def test_template_update_may_say_not_run():
     body = "Risk: high\nCode review: not run (template update)"
     assert cb.check(body, UPDATE) == []
     assert cb.check(body, CODE), "only a copier update gets the exception"
+    both = "Risk: high\nCode review: `/code-review` and `/security-review` not run; template code taken as shipped"
+    assert cb.check(both, UPDATE) == []
     assert cb.check("Risk: high\nCode review: not run", UPDATE), "the line must say why"
     assert cb.check("Risk: high\nTemplate update", UPDATE), "the line itself is still needed"
 
@@ -188,9 +215,17 @@ def test_only_a_stated_no_opts_a_project_out(repo, monkeypatch, answer, code):
         assert _run(repo) == code
 
 
-def test_the_review_step_is_a_real_fit_row():
-    """Renaming the row without this script would silently end every opt-out."""
-    assert cb.REVIEW_STEP in cf.FIT_STEPS
+def test_opting_out_of_tiers_drops_only_the_missing_tier_failure(repo, monkeypatch):
+    _answer(repo, "no: one-person notes", cb.RISK_STEP)
+    monkeypatch.setenv("PR_BODY", "No lines at all.")
+    assert _run(repo) == cb.EXIT_OK
+    monkeypatch.setenv("PR_BODY", "Risk: high")
+    assert _run(repo) == cb.EXIT_FAIL
+
+
+def test_the_steps_are_real_fit_rows():
+    """Renaming a row without this script would silently end every opt-out."""
+    assert {cb.REVIEW_STEP, cb.RISK_STEP} <= set(cf.FIT_STEPS)
 
 
 def test_the_workflow_runs_it_and_reruns_on_an_edited_description():

@@ -14,7 +14,8 @@ nothing stopped the merge. On a pull request this fails when:
 
 Skipped: a ``bot/`` branch, which a scheduled refresh opens and merges itself;
 and a project whose fit-table answer for the review step starts with ``no``,
-``later`` or ``n/a``. ``not evaluated`` is not an opt-out.
+``later`` or ``n/a``. The same answer on the ``Risk:`` tier step turns off check
+1 only. ``not evaluated`` is not an opt-out.
 
 ⚠️ It reads what the description CLAIMS. It can't tell that a review ran, that a
 later commit was reviewed, or that the tier is right: it computes no tier from
@@ -47,6 +48,7 @@ EXIT_UNREADABLE = 2
 EXIT_FAIL = 10
 
 REVIEW_STEP = "Review the diff with `/code-review`"
+RISK_STEP = "`Risk:` tier set by this repo's path list (list them)"
 OPTED_OUT = re.compile(r"^\W*(no|later|n/a)\b", re.I)
 BOT_BRANCH = "bot/"
 ANSWERS_FILE = ".copier-answers.yml"
@@ -55,17 +57,25 @@ TIERS = ("low", "medium", "high")
 LEVEL = r"(?:low|medium|xhigh|high|max|ultra)"
 # Code fences and HTML comments hold examples, not claims.
 NOT_PROSE = re.compile(r"<!--.*?-->|^[ \t]*(```|~~~).*?^[ \t]*\1", re.S | re.M)
-RISK = re.compile(r"^[\s>\-+]*risk\s*:\s*(low|medium|high)\b", re.I | re.M)
+RISK = re.compile(r"^[\s>\-+]*risk\s*:\s*((?:low|medium|high)\b.*)", re.I | re.M)
+# A line may name a tier per path: "low (docs), high (tests.yml)". The reasons in
+# brackets and a later sentence don't state one.
+ASIDE = re.compile(r"\([^)]*\)|\.\s.*")
+TIER = re.compile(r"\b(low|medium|high)\b(?!-)", re.I)
 # "Code review: ...", "Code review (medium): ...", "/code-review low: ...".
 REVIEW = re.compile(
     rf"(?:^[\s>\-+]*|[.;]\s+)/?code[ -]review(?P<level>\s*\([^)\n]*\)|\s+{LEVEL})?\s*:"
     r"(?P<text>.*(?:\n(?!\s*$|[\s>\-+]*[A-Z][\w ]{0,20}:).*)*)", re.I | re.M)
-SECURITY = re.compile(r"\bsecurity(?: review)?\s*:.*", re.I | re.S)
-# "high risk" and "medium tier" name the PR's tier, not a review level.
-RAN_AT = re.compile(rf"\b{LEVEL}\b(?![ -](?:risk|tier))", re.I)
+# The security review's own result, up to the end of its clause; "3 security findings" stays.
+SECURITY = re.compile(r"/?\bsecurity\b(?!\s+(?:finding|nit|issue))(?:[^;,.)]|\.(?!\s|$))*", re.I)
+# The level opens the line or follows `/code-review`; elsewhere "high" is just a word.
+RAN_AT = re.compile(rf"(?:^\W*|code-review\s+){LEVEL}\b(?![ -](?:risk|tier))", re.I)
 COUNT = re.compile(r"\b(?:\d+|no|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
                    r"(?:[\w-]+\s+)?(?:findings?|nits?|issues?|important)\b", re.I)
-DECLINED = re.compile(r"\b(?:not (?:yet )?run|none|skipped|no review)\b", re.I)
+NOT_RUN = r"not (?:yet )?(?:been )?run|none run|no review|pending|will run|to run"
+DECLINED = re.compile(rf"\b(?:{NOT_RUN}|none|skipped)\b", re.I)
+# After the level, "skipped" is about files or findings: "low. It skipped `tests/`".
+DECLINED_AFTER_LEVEL = re.compile(rf"\b(?:{NOT_RUN})\b", re.I)
 
 EXPECTED = "`Code review: medium, 4 findings: 3 fixed, 1 intended`"
 
@@ -77,39 +87,43 @@ def prose(body: str) -> str:
 
 def stated_tier(body: str) -> str | None:
     """The highest tier any `Risk:` line states."""
-    return max((m.lower() for m in RISK.findall(prose(body))), key=TIERS.index, default=None)
+    stated = (t.lower() for line in RISK.findall(prose(body)) for t in TIER.findall(ASIDE.sub("", line)))
+    return max(stated, key=TIERS.index, default=None)
 
 
 def review_lines(body: str) -> list[str]:
-    """The text of each review line, its level first, any security tally cut."""
-    return [SECURITY.sub("", f"{m['level'] or ''} {m['text']}").strip()
-            for m in REVIEW.finditer(prose(body))]
+    """The text of each review line, its level first."""
+    return [f"{m['level'] or ''} {m['text']}".strip() for m in REVIEW.finditer(prose(body))]
 
 
 def reports_review(line: str) -> bool:
-    """A level, then a finding count, and no "not run" before the level."""
+    """A level, then a finding count, and no "not run" before the count. A
+    security review's result doesn't count."""
+    line = SECURITY.sub("", line)
     level = RAN_AT.search(line)
-    return bool(level and not DECLINED.search(line[:level.start()]) and COUNT.search(line[level.end():]))
+    count = level and COUNT.search(line, level.end())
+    return bool(count and not DECLINED.search(line[:level.start()])
+                and not DECLINED_AFTER_LEVEL.search(line[level.end():count.start()]))
 
 
-def opted_out(root: Path = ROOT) -> str | None:
-    """The project's answer when it turns the review step down, else None. Read
+def opted_out(root: Path, step: str) -> str | None:
+    """The project's answer when it turns ``step`` down, else None. Read
     from the PR's own tree: turning it off shows up in the diff."""
     path = root / PIPELINE
     if not path.is_file():
         return f"no {PIPELINE}"
     for _, row in fit_rows(path.read_text(errors="ignore")) or []:
-        if len(row) > 2 and RENAMED.get(row[1], row[1]) == REVIEW_STEP and OPTED_OUT.match(row[2]):
+        if len(row) > 2 and RENAMED.get(row[1], row[1]) == step and OPTED_OUT.match(row[2]):
             return row[2]
     return None
 
 
-def check(body: str, files: list[str]) -> list[str]:
+def check(body: str, files: list[str], needs_tier: bool = True) -> list[str]:
     """Failures for a PR with this description and these changed files."""
     if all(f.endswith(".md") for f in files):
         return []
     tier = stated_tier(body)
-    if tier is None:
+    if tier is None and needs_tier:
         return ["no risk tier. Start a line with `Risk: low`, `Risk: medium` or `Risk: high` "
                 f"and name the path that sets it ({PIPELINE} step 2.2)"]
     if tier != "high":
@@ -142,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     if branch.startswith(BOT_BRANCH):
         print(f"OK  `{branch}` is a scheduled job's branch; not checked")
         return EXIT_OK
-    answer = opted_out(args.root)
+    answer = opted_out(args.root, REVIEW_STEP)
     if answer:
         print(f"OK  not checked: this project's review step is \"{answer}\"")
         return EXIT_OK
@@ -160,13 +174,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR  no changed files against `{args.base}`")
         return EXIT_UNREADABLE
 
-    failures = check(body, files)
+    failures = check(body, files, needs_tier=not opted_out(args.root, RISK_STEP))
     for f in failures:
         print(f"FAIL  {f}")
     if failures:
         print("\nEdit the PR description; that starts a new run. \"Re-run jobs\" replays the old text.")
         return EXIT_FAIL
-    print(f"OK  {len(files)} changed file(s); stated risk: {stated_tier(body) or 'none, docs only'}")
+    print(f"OK  {len(files)} changed file(s); stated risk: {stated_tier(body) or 'none'}")
     return EXIT_OK
 
 

@@ -24,11 +24,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # By PR number: once a PR is merged, `github.ref` is master, and an edit to its
+  # description would cancel master's own run.
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
+    # `edited` also fires on a closed PR, where there is nothing left to gate.
+    if: github.event_name != 'pull_request' || github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
