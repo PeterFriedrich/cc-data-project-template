@@ -30,8 +30,40 @@ pushes in its first group.
 | of it, model output (thinking included) | 44K | 44K | 32K |
 
 `redtabs-manager` has no template files and ends up in the same place, so the template
-isn't the cause. The rest of the growth is tool output and messages. Not measured: how
-much of that reading was needed.
+isn't the cause. The rest of the growth is tool output and messages.
+
+## How much of that reading wasn't needed: about 10K of 110K
+
+Measured 2026-12-23 over 272 sessions (all projects, same rules as above; median growth
+111K). Tool output is a median 44K tokens per session, about the same as model output.
+
+| Tool output | Mean per session | Share |
+|---|---|---|
+| Docs other than `TODO.md` and handoffs | 10.9K | 24% |
+| Code | 10.6K | 23% |
+| Search | 5.2K | 11% |
+| Handoffs | 3.8K | 8% |
+| `TODO.md` | 1.7K | 4% |
+| Git, tests, Python one-offs, web, other tools | 13.4K | 29% |
+
+Each command is counted once, under the first kind it matches.
+
+- **Not needed: about 26%** (95% sampling range 19-33%) of results of 2,000 characters or
+  more, which is about 10K tokens a session (7-13K). This is one session's judgment of 40
+  results, drawn by size, from the command, short excerpts and the next few steps. No
+  second reader checked it.
+- It is spread thin: 1 of the 40 was wholly wasted, and 9 were half or more. Typical cases
+  are a whole file read for one part of it, and a wide `grep` over docs.
+- **Repeats are small:** 4% of tool output (1.7K) is lines already in the context.
+- **`TODO.md` is almost never read whole.** Matched against its real lines, a session holds
+  a median 2.5K tokens of it here (the file is 18K) and 1.8K in `edmonton-tax-viz` (128K).
+  Sessions already search it for one item. Projects with a short file (3-6K) do often read
+  most of it.
+- An automatic test (does a result's rare wording turn up in later work?) was dropped: a
+  random other session scored nearly as well.
+
+**So:** no reading rule would save much. Cutting all of it would take about a tenth off the
+growth. Model output and needed reading are the rest.
 
 ## The startup load: about 48K tokens before any work
 
@@ -52,5 +84,4 @@ row is what the first call read from cache, taken to be the shared prefix.
 
 The connectors for Microsoft 365, Slack, Miro and Google Calendar were never called in
 those transcripts; Gmail and Claude Docs twice each. Turning off the synced skills and
-those six connectors would save roughly 6K, about an eighth of the load. A session that
-then reads all of `TODO.md` (47 KB) adds more than that back.
+those six connectors would save roughly 6K, about an eighth of the load.
