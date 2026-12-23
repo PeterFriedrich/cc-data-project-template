@@ -31,6 +31,7 @@ channel nobody reads is not a guard.**
 | `scripts/check_requirements.py` | A venv rebuild silently dropping a package someone installed by hand |
 | `docs/ASSUMPTIONS.md` + `scripts/check_assumptions.py` | Unproven premises scattered across five docs; a VERIFIED claim whose test is gone |
 | `scripts/check_fit_table.py` | A `copier update` conflict resolved by taking one side whole, silently dropping the project's pipeline answers or the template's new steps |
+| `scripts/check_pr_body.py` | A high-risk PR merged with its required `/code-review` skipped, or a code PR that never states its risk |
 | `docs/DECISIONS.md`, `docs/DATA_ISSUES.md`, `docs/TOKEN_EFFICIENCY.md`, `data/DATA.md` | Format contracts for the ledgers the guards read |
 | `.github/workflows/tests.yml` | A merge gate that is offline, secret-free, and therefore never ignored for flaking |
 
@@ -61,16 +62,16 @@ template has no data to ship, so each project fills it in.
 | | An unproven premise gets a row in `docs/ASSUMPTIONS.md` | `check_assumptions.py` | Format enforced; adding the row is habit; completeness is a per-project test |
 | | Tests and guards run locally, output shown | `pytest`, the `scripts/check_*.py` | Habit (CI catches it anyway) |
 | | A change that moves a published number shows old → new and why | per project | Per project |
-| | A second agent reviews the diff: `/code-review` | `CHANGE_PIPELINE.md` steps 1.7 and 3.1 | Habit on code changes, required on high-risk PRs. Trialled in `edmonton-tax-viz`, adopted 2026-12-23; a CI check for it is TODO T-34 |
+| | A second agent reviews the diff: `/code-review` | `CHANGE_PIPELINE.md` steps 1.7 and 3.1 | Habit on code changes, required on high-risk PRs. Trialled in `edmonton-tax-viz`, adopted 2026-12-23 |
 | | A kind of finding seen twice is fixed at the source (a guard, `CLAUDE.md`, `REVIEW.md`) | `CHANGE_PIPELINE.md` step 1.8 | Habit |
 | | Each new or changed guard is broken on purpose, and its test goes red | `CHANGE_PIPELINE.md` step 1.6 | Habit |
 | | Reviewer noise measured: findings that would cause harm if applied blindly, on known-clean PRs | — | Measured in the `/code-review` trial, closed 2026-11-04: 0 of 56 findings, over 5 PRs and 2 controls |
 | | Nightly review of existing code | — | Later: when audit findings start repeating. `project-audit` runs on request |
 | | Lint and type checks | — | Declined for now: these projects fail by silent correctness, which a linter doesn't catch. Checked 2026-10-19: ruff's F and B rules over `edmonton-tax-viz` (about 21k lines plus 11 notebooks) found no bugs, only unused imports and the like; its 7 `zip()` calls without `strict=` all pair equal-length columns |
-| **On every PR** | CI: pytest plus five guards; `master` requires the `test` check | `tests.yml`, branch protection | Enforced |
+| **On every PR** | CI: pytest plus seven guards; `master` requires the `test` check | `tests.yml`, branch protection | Enforced |
 | | Every third-party import is pinned | `check_requirements.py` | Enforced |
 | | Doc citations resolve; no line numbers | `check_doc_citations.py` | Enforced |
-| | The description carries a `Code review:` line | `CHANGE_PIPELINE.md` step 2.2 | Habit; a CI check is TODO T-34 |
+| | A code PR states its `Risk:`, and a high-risk one reports its review's level and finding count | `check_pr_body.py` | Enforced (what the description claims; not that the review ran or the tier is right). The `Code review:` line on other PRs is habit |
 | | A pre-existing finding goes to `TODO.md` or a ledger, not into the PR | `CHANGE_PIPELINE.md` step 1.7 | Habit |
 | | A bug-fix PR names its cause, apart from the symptom, and the step that missed it (or the audit that found it) | `CHANGE_PIPELINE.md` step 2.2 | Habit |
 | | The description says how it was tested, what the checks don't cover, and how to undo it (`Tested:` with "not covered:", `Undo:`); `gh pr create --body` ignores a GitHub PR template, so the rule lives in the doc | `CHANGE_PIPELINE.md` step 2.2 | Habit |
