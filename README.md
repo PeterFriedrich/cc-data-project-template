@@ -61,24 +61,24 @@ template has no data to ship, so each project fills it in.
 | | An unproven premise gets a row in `docs/ASSUMPTIONS.md` | `check_assumptions.py` | Format enforced; adding the row is habit; completeness is a per-project test |
 | | Tests and guards run locally, output shown | `pytest`, the `scripts/check_*.py` | Habit (CI catches it anyway) |
 | | A change that moves a published number shows old → new and why | per project | Per project |
-| | A second agent reviews the diff: `/code-review` | — | **Trial** in `edmonton-tax-viz`; the gate is TODO J |
+| | A second agent reviews the diff: `/code-review` | `CHANGE_PIPELINE.md` steps 1.7 and 3.1 | Habit on code changes, required on high-risk PRs. Trialled in `edmonton-tax-viz`, adopted 2026-12-23; a CI check for it is TODO T-34 |
 | | A kind of finding seen twice is fixed at the source (a guard, `CLAUDE.md`, `REVIEW.md`) | `CHANGE_PIPELINE.md` step 1.8 | Habit |
 | | Each new or changed guard is broken on purpose, and its test goes red | `CHANGE_PIPELINE.md` step 1.6 | Habit |
-| | Reviewer noise measured: findings that would cause harm if applied blindly, on known-clean PRs | — | Part of the `/code-review` trial (TODO J) |
+| | Reviewer noise measured: findings that would cause harm if applied blindly, on known-clean PRs | — | Measured in the `/code-review` trial, closed 2026-11-04: 0 of 56 findings, over 5 PRs and 2 controls |
 | | Nightly review of existing code | — | Later: when audit findings start repeating. `project-audit` runs on request |
 | | Lint and type checks | — | Declined for now: these projects fail by silent correctness, which a linter doesn't catch. Checked 2026-10-19: ruff's F and B rules over `edmonton-tax-viz` (about 21k lines plus 11 notebooks) found no bugs, only unused imports and the like; its 7 `zip()` calls without `strict=` all pair equal-length columns |
 | **On every PR** | CI: pytest plus five guards; `master` requires the `test` check | `tests.yml`, branch protection | Enforced |
 | | Every third-party import is pinned | `check_requirements.py` | Enforced |
 | | Doc citations resolve; no line numbers | `check_doc_citations.py` | Enforced |
-| | The description opens with a `Code review:` line | — | Trial, with `/code-review` |
+| | The description carries a `Code review:` line | `CHANGE_PIPELINE.md` step 2.2 | Habit; a CI check is TODO T-34 |
 | | A pre-existing finding goes to `TODO.md` or a ledger, not into the PR | `CHANGE_PIPELINE.md` step 1.7 | Habit |
 | | A bug-fix PR names its cause, apart from the symptom, and the step that missed it (or the audit that found it) | `CHANGE_PIPELINE.md` step 2.2 | Habit |
 | | The description says how it was tested, what the checks don't cover, and how to undo it (`Tested:` with "not covered:", `Undo:`); `gh pr create --body` ignores a GitHub PR template, so the rule lives in the doc | `CHANGE_PIPELINE.md` step 2.2 | Habit |
-| | AI review on every PR, server-side (Code Review for Claude Code) | — | Not available: Team and Enterprise plans only, and this owner is on Pro. The local `/code-review` trial stands in |
+| | AI review on every PR, server-side (Code Review for Claude Code) | — | Not available: Team and Enterprise plans only, and this owner is on Pro. The local `/code-review` stands in |
 | | A PR touching a claude.ai-synced file says so first | `CLAUDE.md` | Habit |
 | | Security review: `/security-review` on risky paths (workflows, deploy, secrets, data added to a public repo, outside data rendered as HTML) | `CHANGE_PIPELINE.md` step 1.7; each project lists its paths | Habit |
 | | A security finding blocks the merge in CI (the open-source security review Action) | — | Declined: it needs a separately billed API key, and the surface is small (one admin token, in `edmonton-tax-viz`'s `refresh.yml`) |
-| **Merging** | A session merges its own docs-only PR (markdown outside published paths, no synced file, CI green); the owner merges the rest. No person or bot reads a low-tier diff | `CHANGE_PIPELINE.md` step 3.1; the user-level core's self-merge line | Adopted 2026-11-12; a project narrows it with `overrides core: self-merge`. `/code-review` is the trial above |
+| **Merging** | A session merges its own docs-only PR (markdown outside published paths, no synced file, CI green); the owner merges the rest. No person or bot reads a low-tier diff | `CHANGE_PIPELINE.md` step 3.1; the user-level core's self-merge line | Adopted 2026-11-12; a project narrows it with `overrides core: self-merge`. `/code-review` is the habit above |
 | | Review scaled by risk: a `Risk:` tier set by paths; high means the owner reads the diff | `CHANGE_PIPELINE.md` steps 2.2 and 3.1 | **Trial** from 2026-10-19. Low-tier self-merge dropped 2026-11-12 for the docs-only rule above. Two-person tiers: n/a, one owner |
 | | A push after the owner looked is announced on the PR | `CHANGE_PIPELINE.md` step 3.2 | Habit |
 | | No push to a branch whose PR already merged | `.githooks/pre-push`; `handoff_gap.py` says at session start when `core.hooksPath` isn't set | Enforced (fails open) |
