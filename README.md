@@ -76,7 +76,6 @@ template has no data to ship, so each project fills it in.
 | | A bug-fix PR names its cause, apart from the symptom, and the step that missed it (or the audit that found it) | `CHANGE_PIPELINE.md` step 2.2 | Habit |
 | | The description says how it was tested, what the checks don't cover, and how to undo it (`Tested:` with "not covered:", `Undo:`); `gh pr create --body` ignores a GitHub PR template, so the rule lives in the doc | `CHANGE_PIPELINE.md` step 2.2 | Habit |
 | | AI review on every PR, server-side (Code Review for Claude Code) | — | Not available: Team and Enterprise plans only, and this owner is on Pro. The local `/code-review` stands in |
-| | A PR touching a claude.ai-synced file says so first | `CLAUDE.md` | Habit |
 | | Security review: `/security-review` on risky paths (workflows, deploy, secrets, data added to a public repo, outside data rendered as HTML) | `CHANGE_PIPELINE.md` step 1.7; each project lists its paths | Habit |
 | | A security finding blocks the merge in CI (the open-source security review Action) | — | Declined: it needs a separately billed API key, and the surface is small (one admin token, in `edmonton-tax-viz`'s `refresh.yml`) |
 | **Merging** | A session merges its own docs-only PR (markdown outside published paths, no synced file, CI green); the owner merges the rest. No person or bot reads a low-tier diff | `CHANGE_PIPELINE.md` step 3.1; the user-level core's self-merge line | Adopted 2026-11-12; a project narrows it with `overrides core: self-merge`. `/code-review` is the habit above |
