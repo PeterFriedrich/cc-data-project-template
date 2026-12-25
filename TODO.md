@@ -80,7 +80,6 @@ the lines that pass.
   6. **`docs/REMOTE_VM.md` (F8).** PeterFriedrich.github.io records that `gh` isn't installed in a cloud VM, so the hook does nothing there, while this doc says it matters most there. Ask a cloud session to confirm, and whether its clone is shallow (F5), then say so.
   7. **The owner's call: a line at session end for commits on no remote (F4).** Nothing in the net looks at whether work is pushed. Compare by patch, or squash-merged branches are counted (4 of the 5 found on 2026-11-11 were).
   8. **Pass on** (their repos, their call; sent to `template` 2026-11-11): tax-viz, the four sims and PeterFriedrich.github.io have no `hooks_reminder`; server-ops's branch reminder asks for `origin/master` on a `main` repo; landing_page's list misses `wp-content/`; civic-map (`site/`, `prototype/`) and data-science-study (`studies/`) need their own `SUBSTANTIVE` (each opened a PR for it the same day: their PRs 82 and 6).
-- [ ] **T-21 (AA). A `TODO.md` edit forces a synced-file PR.** (opened 2026-11-26, from `server` during the Owner-runs rollout.) `make_brief.py` builds `docs/BRIEF.md` from `TODO.md`'s open items, and `test_brief.py` requires it fresh. So adding a `### Waiting on the owner` line made alberta-regional-viz #54 and drive-landscape #55 change `docs/BRIEF.md` (checked 2026-11-26). A synced file blocks self-merge (it also added a Sync press for the owner until 2026-12-24). Older than that section: any `TODO.md` edit does it (alberta's survey answer). Options: (1) `make_brief` leaves out `### Waiting on the owner` (small `.py` change plus a test; fixes only that section); (2) a brief rebuilt only because `TODO.md` changed stops counting as synced (changes DECISIONS 2026-11-12; the web copy of open items goes stale between Syncs); (3) wait for AE's decision on whether `BRIEF.md` and Sync survive. Recommended: (1) now, (2) with AE. **Owner deferred it 2026-11-26** ("later").
 - [ ] **T-25 (AE). Moving to the new claude.ai/code Projects.** (opened 2026-11-26, owner: new projects now come in the new form.) Facts, from the docs page (`code.claude.com/docs/en/claude-projects`, read in full) and a test:
   1. Threads are cloud sessions that clone the project's repos. They load each repo's `CLAUDE.md` and `.claude/` skills, but **not** `.claude/settings.json` hooks, permission rules or `env`, and not this box's `~/.claude/` core or user skills unless enabled on claude.ai. So `handoff_gap.py`, the issue check and the deny rules don't run there, and `.githooks` needs `core.hooksPath` set in every fresh clone.
   2. **The coordinator can't read repos** (tested 2026-11-26 in the knowledge-distillery project). It has a shell, but `gh api` was refused even for the public repo. Every repo question costs a thread, which is a full session against Pro limits.
@@ -112,6 +111,8 @@ the lines that pass.
 ## Done
 
 Closed items moved out of `## Open work` live in **`docs/TODO_archive.md`** — one line each below, reasoning there.
+
+- [x] **T-21 (AA). A `TODO.md` edit forces a synced-file PR.** — DONE 2026-12-25 · `docs/TODO_archive.md`
 
 - [x] **T-35. Projects drop the Sync reminders.** — DONE 2026-12-25 · `docs/TODO_archive.md`
 
