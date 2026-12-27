@@ -147,11 +147,10 @@ own copy; `copier update` keeps that edit.
 ## 3. Merging
 
 1. **Who merges.** A session may merge its own PR when every changed file is
-   markdown outside the project's published paths, no claude.ai-synced file
-   (`docs/CLAUDE_WEB.md` §"The synced set") changed, and CI is green: the
+   markdown outside the project's published paths and CI is green: the
    self-merge line in the user-level core (`~/.claude/CLAUDE.md`, §"Git and
-   PRs"; DECISIONS 2026-11-12). Every other PR waits for the owner. A project
-   narrows this or turns it off with a line in its own `CLAUDE.md` that starts
+   PRs"; DECISIONS 2026-11-12, amended 2026-12-25). Every other PR waits for
+   the owner. A project narrows this or turns it off with a line in its own `CLAUDE.md` that starts
    `overrides core: self-merge`, naming the paths it adds (a site's content
    folders, say). Without that line, the core rule applies as written. For a
    PR the owner merges, the `Risk:` tier asks:
