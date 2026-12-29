@@ -9,7 +9,8 @@ its source. Only a rough size is kept here, for ranking.
 How this differs from the other docs:
 - `docs/DECISIONS.md` records *choices*. An `[unverifiable]` decision row is
   not a premise; add one here only if a published number rests on it.
-- `docs/DATA_ISSUES.md` records *defects* in other people's data. One belongs
+- The register `docs/DATA_ISSUES.md` points to records *defects* in other
+  people's data. One belongs
   here only once a number rests on working around it.
 - `docs/AUDIT_LEDGER.md` records *what has been checked*.
 - This index records *what we take as true without having proven it*.

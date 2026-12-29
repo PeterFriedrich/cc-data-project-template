@@ -113,6 +113,11 @@ evaluated, not applied blindly:**
    or repeated step, an empty answer, or, on a PR, an answer the base branch
    had that is now `not evaluated`. Run it locally before committing with
    `--base HEAD`.
+   **`docs/DATA_ISSUES.md` became a pointer** (2026-12-29). A project with rows
+   gets a conflict there. ⚠️ Until the `data-issues` session has turned those rows
+   into issues, keep your side whole: the template's side deletes them. After that,
+   take the template's side and add the old-row-to-issue list. With no rows it
+   merges cleanly (both dry-run 2026-12-29).
 5. Run the tests, commit, open a PR listing what was taken, what declined,
    and the new fit answers.
 

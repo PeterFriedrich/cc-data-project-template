@@ -32,7 +32,8 @@ channel nobody reads is not a guard.**
 | `docs/ASSUMPTIONS.md` + `scripts/check_assumptions.py` | Unproven premises scattered across five docs; a VERIFIED claim whose test is gone |
 | `scripts/check_fit_table.py` | A `copier update` conflict resolved by taking one side whole, silently dropping the project's pipeline answers or the template's new steps |
 | `scripts/check_pr_body.py` | A high-risk PR merged with its required `/code-review` skipped, or a code PR that never states its risk |
-| `docs/DECISIONS.md`, `docs/DATA_ISSUES.md`, `docs/TOKEN_EFFICIENCY.md`, `data/DATA.md` | Format contracts for the ledgers the guards read |
+| `docs/DECISIONS.md`, `docs/TOKEN_EFFICIENCY.md`, `data/DATA.md` | Format contracts for the ledgers the guards read |
+| `docs/DATA_ISSUES.md` | A defect in someone else's data that never leaves the repo: it points to one register for every project |
 | `.github/workflows/tests.yml` | A merge gate that is offline, secret-free, and therefore never ignored for flaking |
 
 ## How a change goes, and where each step stands
@@ -91,7 +92,7 @@ template has no data to ship, so each project fills it in.
 | | A scheduled job fails loudly: an empty read fails, a missed run is caught up, a job that never ran is noticed | `CHANGE_PIPELINE.md` step 4.4 | Habit; on this server, server-ops `monitor/stamp.sh` flags a cron job that never ran |
 | | Scheduled agents hosted by Anthropic (Claude Managed Agents) | — | Declined: an API product billed apart from the Pro plan, as the security review Action is. The jobs stay cron and GitHub Actions; the rules of Anthropic's "Building effective agent automations" (2026-10-08) are in step 4.4 |
 | | Fixes after a merge are counted (the guardrail) | per project | Per project; no project measures it yet |
-| | A defect in someone else's data is logged with whether the publisher was told | `DATA_ISSUES.md` | Habit |
+| | A defect in someone else's data goes to the central register (`PeterFriedrich/data-issues`) | `DATA_ISSUES.md` | Habit |
 
 Around the changes, per session:
 

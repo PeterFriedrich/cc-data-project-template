@@ -2,8 +2,9 @@
 
 Reference for raw input files. Update this file when you discover column name
 quirks, encoding issues, or anything unexpected. Do not rely on memory — write it
-down here. A defect in the *publisher's* data goes in `docs/DATA_ISSUES.md`,
-with a status saying whether they have been told.
+down here. A defect in the *publisher's* data goes to the central register
+(`docs/DATA_ISSUES.md` says how); how we read around it stays here, with a link
+to the issue.
 
 **Download completeness:** an API that pages or caps (`$limit` on Socrata, for
 instance) truncates *silently* — it returns exactly that many rows with no

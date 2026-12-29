@@ -26,7 +26,7 @@ _exclude:
   # this repo's own state. TODO.md, docs/DECISIONS.md, docs/TODO_archive.md and
   # docs/AUDIT_LEDGER.md need no entry: copier skips a file whose `.jinja`
   # sibling exists, and excluding them here would exclude the rendered skeleton
-  # too. docs/ASSUMPTIONS.md and docs/DATA_ISSUES.md have no skeleton because
+  # too. docs/ASSUMPTIONS.md has no skeleton because
   # the template keeps no rows there; tests/test_copier.py fails if it starts.
   - /session-summary/*.md
   - /session-summary/archive/*.md

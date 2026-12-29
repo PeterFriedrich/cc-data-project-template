@@ -6,7 +6,8 @@ setting up its claude.ai Project.
 Claude web sees only what it is given. The brief, `scripts/make_brief.py`, is
 built from `CLAUDE.md`, `docs/SCOPE.md`, `docs/DECISIONS.md`, `TODO.md`,
 `docs/DATA_ISSUES.md` and the requirements files, so the "my situation" block
-is never re-typed by hand and cannot silently go stale. It ends with a required
+is never re-typed by hand and cannot silently go stale. Upstream data defects are
+only a link in it: paste the ones that matter to the question. It ends with a required
 reply format whose tables map onto `TODO.md` / `DECISIONS.md` rows.
 
 **"What do I sync?" is answered with paths.** The owner ticks files in the
