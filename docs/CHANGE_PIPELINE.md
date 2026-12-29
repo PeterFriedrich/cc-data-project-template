@@ -73,8 +73,9 @@ own copy; `copier update` keeps that edit.
      unchecked call) and fix every instance, or say why one stays. Note it on
      the `Code review:` line ("fixed, 2 more instances by grep").
    - **A real finding this diff didn't introduce is pre-existing.** Don't fix
-     it in this PR (the smallest-change rule); open a `TODO.md` item, or a
-     `docs/DATA_ISSUES.md` / `docs/ASSUMPTIONS.md` row if it is about data.
+     it in this PR (the smallest-change rule); open a `TODO.md` item. If it is
+     about data, report an upstream defect as `docs/DATA_ISSUES.md` says, or
+     add a `docs/ASSUMPTIONS.md` row.
      Old silent errors surface here, and without a home they either swell
      the PR or get dropped.
    - **Security review on risky paths** (*per project*: each repo lists its
@@ -217,8 +218,8 @@ own copy; `copier update` keeps that edit.
    that a lighter step (a skipped review, a looser guard) is costing more
    fixes later. A fix to a recently merged change, or a wrong published number
    found after it shipped, is the cost that review time was meant to save.
-6. **An upstream data defect found on the way** goes in `docs/DATA_ISSUES.md`,
-   with whether the publisher has been told.
+6. **An upstream data defect found on the way** goes to the `data-issues`
+   session, for the central register (`docs/DATA_ISSUES.md` says what to send).
 
 ## Sharing an output with another project
 
@@ -288,4 +289,4 @@ the point: it shows the owner a gap, such as `master` with no required check.
 | | Seen before the public build | not evaluated |
 | | Watch and roll back | not evaluated |
 | | Fixes after a merge are counted (the guardrail) | not evaluated |
-| | Upstream data defects logged in `docs/DATA_ISSUES.md` | not evaluated |
+| | Upstream data defects sent to the central register (`docs/DATA_ISSUES.md`) | not evaluated |

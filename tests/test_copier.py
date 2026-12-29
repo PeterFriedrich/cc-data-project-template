@@ -73,11 +73,22 @@ def test_ledgers_render_as_skeletons_not_this_repos_state(render):
         assert rows == [], f"template's own rows leaked from {name}: {rows}"
 
 
-@pytest.mark.parametrize("name", ["docs/ASSUMPTIONS.md", "docs/DATA_ISSUES.md"])
-def test_unskeletoned_ledgers_stay_empty_in_the_template(render, name):
-    """These two ship as the template's own file, with no `.jinja` skeleton,
-    because the template publishes no number and reads no outside data. A row
-    here would reach every new project (and, for DATA_ISSUES, every update)."""
+def test_data_issues_ships_as_a_pointer_the_brief_recognises(render):
+    """Defects live in the central register. A row here would reach every project
+    on update, and a reworded link would make the brief say "no rows"."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_brief", REPO / "scripts" / "make_brief.py")
+    mb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mb)
+    text = (render / "docs/DATA_ISSUES.md").read_text()
+    assert mb.REGISTER in text
+    assert not [ln for ln in text.splitlines() if ln.startswith("|")], "the stub has a table"
+
+
+def test_unskeletoned_ledgers_stay_empty_in_the_template(render):
+    """It ships as the template's own file, with no `.jinja` skeleton, because the
+    template publishes no number. A row here would reach every new project."""
+    name = "docs/ASSUMPTIONS.md"
     ledgers = [t for t in ca.tables((render / name).read_text()) if ca.column(t[1], ca.STATUS) is not None]
     assert ledgers, f"{name}: no table with a Status column; this test no longer finds the ledger"
     rows = [f"line {n}" for _, _, body in ledgers for n, _ in body]
