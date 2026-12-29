@@ -26,6 +26,7 @@ copier copy --trust gh:PeterFriedrich/cc-data-project-template .
 ./bootstrap.sh
 git add -A && git commit -m "Start from cc-data-project-template"
 git push -u origin master
+git remote set-head origin -a   # /security-review compares with origin/HEAD
 # Public repos: make the `test` workflow a real merge gate (copier can't carry repo settings).
 gh api -X PUT repos/PeterFriedrich/<new-project>/branches/master/protection --input - <<'JSON'
 {"required_status_checks":{"strict":false,"contexts":["test"]},"enforce_admins":false,
