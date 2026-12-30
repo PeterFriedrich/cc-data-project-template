@@ -86,8 +86,11 @@ own copy; `copier update` keeps that edit.
      ("security: 0 findings"). Other diffs skip it. This repo's list: the
      template defaults above.
      **It can run on an empty diff**, which looks like a clean result:
-     - It only sees commits. Commit first, and run it in the folder that has the
-       branch checked out (the worktree, not the main clone).
+     - It only sees commits, and only in the folder the session is in. Commit first.
+       If the branch is checked out in another worktree, run
+       `git switch --detach <branch>` in your own clean folder, review, then switch
+       back. Don't call `EnterWorktree` on a folder outside `.claude/worktrees/`: it
+       stops on a permission prompt the owner may not see on Claude Code web.
      - Check that `git diff --name-only origin/HEAD...` lists the PR's files. If git
        says "ambiguous argument", run `git remote set-head origin -a` once per clone.
      - Report the count: "security: 0 findings (7 files at `<short sha>`)". No files,
